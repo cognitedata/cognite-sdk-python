@@ -23,9 +23,7 @@ from __future__ import annotations
 from abc import abstractmethod
 from collections.abc import Mapping, Sequence
 from enum import Enum
-from typing import Any, ClassVar
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Self
 
 from cognite.client.data_classes._base import CogniteResource
 from cognite.client.data_classes.data_modeling._validation import validate_property_path

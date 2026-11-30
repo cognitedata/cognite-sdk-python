@@ -14,12 +14,11 @@ from typing import (
     Any,
     Literal,
     NamedTuple,
+    Self,
     TypeGuard,
     TypeVar,
     cast,
 )
-
-from typing_extensions import Self
 
 from cognite.client._api.datapoint_tasks import (
     BaseDpsFetchSubtask,

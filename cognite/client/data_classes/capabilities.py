@@ -11,9 +11,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import InitVar, asdict, dataclass, field
 from itertools import product
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal, NamedTuple, NoReturn, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NamedTuple, NoReturn, Self, cast
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList
 from cognite.client.utils._auxiliary import load_yaml_or_json, rename_and_exclude_keys

@@ -10,13 +10,12 @@ import unittest
 from collections import namedtuple
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext as does_not_raise
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, Self
 from unittest import mock
 
 import pytest
 from httpx2 import Request, Response
 from pytest_httpx2 import HTTPXMock
-from typing_extensions import Self
 
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client._api_client import APIClient

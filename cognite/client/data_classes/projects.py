@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import Any, Literal
-
-from typing_extensions import Self
+from typing import Any, Literal, Self
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList
 from cognite.client.data_classes.user_profiles import UserProfilesConfiguration

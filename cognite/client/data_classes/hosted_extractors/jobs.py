@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,

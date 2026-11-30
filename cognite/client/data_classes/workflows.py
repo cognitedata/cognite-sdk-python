@@ -5,10 +5,8 @@ from abc import ABC, abstractmethod
 from collections import UserList
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, TypeAlias, cast, final
+from typing import Any, ClassVar, Literal, Self, TypeAlias, cast, final
 from zoneinfo import ZoneInfo
-
-from typing_extensions import Self
 
 from cognite.client.data_classes._base import (
     CogniteResource,

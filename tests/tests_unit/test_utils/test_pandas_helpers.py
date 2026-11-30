@@ -3,11 +3,10 @@ from __future__ import annotations
 import ast
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 import pytest
 from _pytest.monkeypatch import MonkeyPatch
-from typing_extensions import Self
 
 from cognite.client.data_classes._base import CogniteResource
 from cognite.client.utils import _pandas_helpers as pdh

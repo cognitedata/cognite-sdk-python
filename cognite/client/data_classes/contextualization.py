@@ -8,9 +8,7 @@ from abc import ABC, abstractmethod
 from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Generic, ParamSpec, TypeVar, cast, final
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Generic, ParamSpec, Self, TypeVar, cast, final
 
 from cognite.client.data_classes import Annotation, AnnotationWrite
 from cognite.client.data_classes._base import (
