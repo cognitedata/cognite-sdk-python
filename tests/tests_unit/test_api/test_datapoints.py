@@ -9,7 +9,7 @@ import unittest
 from collections.abc import Iterator
 from contextlib import contextmanager
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from random import choice, randint, random, shuffle
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
@@ -672,8 +672,8 @@ def mock_delete_datapoints(
 class TestDeleteDatapoints:
     def test_delete_range(self, cognite_client: CogniteClient, mock_delete_datapoints: HTTPXMock) -> None:
         res = cognite_client.time_series.data.delete_range(
-            start=datetime(2018, 1, 1, tzinfo=timezone.utc),
-            end=datetime(2018, 1, 2, tzinfo=timezone.utc),
+            start=datetime(2018, 1, 1, tzinfo=UTC),
+            end=datetime(2018, 1, 2, tzinfo=UTC),
             id=1,
         )
         assert res is None

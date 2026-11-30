@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from httpx2 import Request as HttpxRequest
@@ -35,7 +35,7 @@ class CogniteProjectAccessError(CogniteException):
         self, project: str, x_request_id: str | None, maybe_projects: list[str] | None, cluster: str | None = None
     ) -> None:
         self.x_request_id = x_request_id
-        self.timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
+        self.timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%SZ")
         self.cluster = cluster
         self.project = project
         self.maybe_projects = maybe_projects
@@ -237,7 +237,7 @@ class CogniteAPIError(CogniteMultiException):
         self.code = code
         self.project = project
         self.x_request_id = x_request_id
-        self.timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%SZ")
+        self.timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%SZ")
         self.missing = missing
         self.duplicated = duplicated
         self.extra = extra

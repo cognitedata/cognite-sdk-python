@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta, timezone
+from datetime import UTC, timedelta, timezone
 from random import random
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -224,7 +224,7 @@ class TestSyntheticDatapointsToPandas:
         assert "error" not in df_no_errors.columns
 
         # We used timezone=None, so the index should be UTC and timezone-aware:
-        assert df.index.tz is timezone.utc
+        assert df.index.tz is UTC
 
     @pytest.mark.parametrize(
         "epoch_ms, offset_hours, zone, expected",

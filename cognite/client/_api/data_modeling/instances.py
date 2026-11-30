@@ -6,7 +6,7 @@ import logging
 import random
 from collections import UserList
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -930,7 +930,7 @@ class InstancesAPI(APIClient):
                     if not error_backoff.has_progressed():
                         query.cursors = cursors
                         result = await self.sync(query)
-                        subscription_context.last_successful_sync = datetime.now(tz=timezone.utc)
+                        subscription_context.last_successful_sync = datetime.now(tz=UTC)
 
                     try:
                         # Support both sync and async callbacks
@@ -944,7 +944,7 @@ class InstancesAPI(APIClient):
                         continue  # Skip to the next iteration
 
                     # Only progress the cursor if the callback executed successfully
-                    subscription_context.last_successful_callback = datetime.now(tz=timezone.utc)
+                    subscription_context.last_successful_callback = datetime.now(tz=UTC)
                     cursors = result.cursors
                     error_backoff.reset()
 
