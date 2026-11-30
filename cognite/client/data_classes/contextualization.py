@@ -7,7 +7,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import Enum, StrEnum
 from typing import TYPE_CHECKING, Any, Generic, ParamSpec, Self, TypeVar, cast, final
 
 from cognite.client.data_classes import Annotation, AnnotationWrite
@@ -722,7 +722,7 @@ class DiagramDetectResults(ContextualizationJob):
 FeatureClass = type[TextRegion] | type[AssetLink] | type[ObjectDetection]
 
 
-class VisionFeature(str, Enum):
+class VisionFeature(StrEnum):
     TEXT_DETECTION = "TextDetection"
     ASSET_TAG_DETECTION = "AssetTagDetection"
     PEOPLE_DETECTION = "PeopleDetection"
