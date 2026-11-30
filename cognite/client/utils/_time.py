@@ -166,12 +166,9 @@ def convert_data_modeling_timestamp(timestamp: str) -> datetime:
     Returns:
         datetime: A datetime object.
     """
-    try:
-        return datetime.fromisoformat(timestamp)
-    except ValueError:
-        # Typically hits if the timestamp has truncated milliseconds,
-        # For example, "2021-01-01T00:00:00.17+00:00".
-        return datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%f%z")
+    # Since Python 3.11, fromisoformat handles any number of fractional second digits (e.g. "...00.17+00:00")
+    # and the "Z" suffix:
+    return datetime.fromisoformat(timestamp)
 
 
 def split_granularity_into_quantity_and_normalized_unit(granularity: str) -> tuple[int, str]:

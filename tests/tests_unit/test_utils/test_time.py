@@ -245,6 +245,8 @@ class TestConvertDataModelingTimestamp:
                 datetime(2021, 1, 1, 0, 0, 0, 0, tzinfo=timezone(timedelta(hours=-1, minutes=-15))),
             ),
             ("2024-09-03T09:36:01.17+00:00", datetime(2024, 9, 3, 9, 36, 1, 170000, tzinfo=UTC)),
+            ("2024-09-03T09:36:01.1Z", datetime(2024, 9, 3, 9, 36, 1, 100000, tzinfo=UTC)),
+            ("2024-09-03T09:36:01Z", datetime(2024, 9, 3, 9, 36, 1, tzinfo=UTC)),
         ],
     )
     def test_valid_timestamp_str(self, timestamp_str: str, expected: datetime) -> None:
