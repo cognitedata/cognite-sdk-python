@@ -55,7 +55,6 @@ dev = [
     "pytest-xdist >=2",
     "twine >=4.0.1",
     "pre-commit >=3",
-    "toml (>=0, <1)",
     "python-dotenv (>=1, <2)",
     "mypy[faster-cache] (>=2, <3)",
     "types-backports (>=0, <1)",
