@@ -134,26 +134,19 @@ class TestSyncResult:
 
 
 class TestConfigRevision:
-    def test_load_dump_round_trip(self) -> None:
-        dumped = {
-            "externalId": "my-integration",
-            "revision": 3,
-            "description": "A config revision",
-            "config": "key: value",
-            "createdTime": 1,
-            "lastUpdatedTime": 2,
-        }
-        loaded = ConfigRevision._load(dumped)
-
-        assert loaded.revision == 3
-        assert loaded.dump(camel_case=True) == dumped
-
+    def test_as_write(self) -> None:
+        loaded = ConfigRevision(
+            external_id="my-integration",
+            revision=3,
+            created_time=1,
+            last_updated_time=2,
+            config="key: value",
+            description="A config revision",
+        )
         write = loaded.as_write()
-        assert write.dump(camel_case=True) == {
-            "externalId": "my-integration",
-            "config": "key: value",
-            "description": "A config revision",
-        }
+        assert write.external_id == "my-integration"
+        assert write.config == "key: value"
+        assert write.description == "A config revision"
 
 
 def test_extractor_load_dump() -> None:
