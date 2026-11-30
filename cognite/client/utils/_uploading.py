@@ -8,8 +8,8 @@ from typing import Any, BinaryIO
 
 
 def prepare_content_for_upload(
-    content: str | bytes | BinaryIO | AsyncIterator[bytes],
-) -> tuple[int | None, AsyncFileChunker | bytes | AsyncIterator[bytes]]:
+    content: str | bytes | BinaryIO | AsyncIterable[bytes],
+) -> tuple[int | None, AsyncFileChunker | bytes | AsyncIterable[bytes]]:
     # Note: future dev, please no "hasattr read" checks here, we are strict on what we accept
     match content:
         case BufferedReader() | BytesIO():
@@ -44,10 +44,12 @@ def prepare_content_for_upload(
     return file_size, content
 
 
-class AsyncFileChunker(AsyncIterator[bytes]):
+class AsyncFileChunker(AsyncIterable[bytes]):
     """
-    An asynchronous iterator for reading a file in chunks. Needed because httpx2 does not support
+    An asynchronous iterable for reading a file in chunks. Needed because httpx2 does not support
     file handles in a way that doesn't involve HTTP multipart encoding (as opposed to requests).
+
+    Each iteration starts over from ``offset``, so the content can be sent again, e.g. when a request is retried.
 
     Args:
         file_handle (BinaryIO): An open file handle.
@@ -62,27 +64,25 @@ class AsyncFileChunker(AsyncIterator[bytes]):
 
         self._file_handle = file_handle
         self._chunk_size = global_config.file_upload_chunk_size or self.CHUNK_SIZE
-        self._remaining = size
+        self._offset = offset
+        self._has_been_iterated = False
         self.size = size  # exposed so prepare_content_for_upload can set Content-Length
 
-        if hasattr(self._file_handle, "seek"):
-            try:
-                self._file_handle.seek(offset)
-            except UnsupportedOperation:
-                pass
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        try:
+            self._file_handle.seek(self._offset)
+        except (AttributeError, UnsupportedOperation):
+            if self._has_been_iterated:
+                raise RuntimeError("Unable to resend the file content as the file handle is not seekable") from None
+        self._has_been_iterated = True
 
-    def __aiter__(self) -> AsyncIterator[bytes]:
-        return self
-
-    async def __anext__(self) -> bytes:
-        to_read = self._chunk_size if self._remaining is None else min(self._chunk_size, self._remaining)
-        if to_read == 0:
-            raise StopAsyncIteration
-        if chunk := self._file_handle.read(to_read):
-            if self._remaining is not None:
-                self._remaining -= len(chunk)
-            return chunk
-        raise StopAsyncIteration
+        remaining = self.size
+        while to_read := self._chunk_size if remaining is None else min(self._chunk_size, remaining):
+            if not (chunk := self._file_handle.read(to_read)):
+                return
+            if remaining is not None:
+                remaining -= len(chunk)
+            yield chunk
 
 
 # Straight from httpx2/_utils.py (comments removed) as it's currently not

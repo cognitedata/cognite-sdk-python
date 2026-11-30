@@ -6,7 +6,7 @@ import math
 import os
 import warnings
 from collections import defaultdict
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal, assert_never, overload
 from urllib.parse import urlparse
@@ -836,7 +836,7 @@ class FilesAPI(APIClient):
         return await self._upload_bytes(content, res.json()["items"][0])
 
     async def _upload_bytes(
-        self, content: str | bytes | BinaryIO | AsyncIterator[bytes], returned_file_metadata: dict
+        self, content: str | bytes | BinaryIO | AsyncIterable[bytes], returned_file_metadata: dict
     ) -> FileMetadata:
         upload_url = returned_file_metadata["uploadUrl"]
         if urlparse(upload_url).netloc:
@@ -868,7 +868,7 @@ class FilesAPI(APIClient):
 
     async def upload_bytes(
         self,
-        content: str | bytes | BinaryIO | AsyncIterator[bytes],
+        content: str | bytes | BinaryIO | AsyncIterable[bytes],
         name: str,
         external_id: str | None = None,
         source: str | None = None,
@@ -891,7 +891,7 @@ class FilesAPI(APIClient):
         Note that the maximum file size is 5GiB. In order to upload larger files use `multipart_upload_session`.
 
         Args:
-            content (str | bytes | BinaryIO | AsyncIterator[bytes]): The content to upload.
+            content (str | bytes | BinaryIO | AsyncIterable[bytes]): The content to upload.
             name (str): Name of the file.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             source (str | None): The source of the file.
@@ -1140,7 +1140,7 @@ class FilesAPI(APIClient):
         )
 
     async def _upload_multipart_part(
-        self, upload_url: str, content: str | bytes | BinaryIO | AsyncIterator[bytes]
+        self, upload_url: str, content: str | bytes | BinaryIO | AsyncIterable[bytes]
     ) -> None:
         """Upload part of a file to an upload URL returned from `multipart_upload_session`.
 
@@ -1149,7 +1149,7 @@ class FilesAPI(APIClient):
 
         Args:
             upload_url (str): URL to upload file chunk to.
-            content (str | bytes | BinaryIO | AsyncIterator[bytes]): The content to upload.
+            content (str | bytes | BinaryIO | AsyncIterable[bytes]): The content to upload.
         """
         headers = {"accept": "*/*"}
         file_size, file_content = prepare_content_for_upload(content)

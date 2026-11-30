@@ -5,7 +5,7 @@ import functools
 import gzip
 import logging
 import platform
-from collections.abc import AsyncIterator, MutableMapping
+from collections.abc import AsyncIterable, AsyncIterator, MutableMapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, Self, cast
@@ -267,7 +267,7 @@ class BasicAsyncAPIClient:
         method: Literal["GET", "PUT", "HEAD"],
         /,
         full_url: str,
-        content: bytes | AsyncIterator[bytes] | None = None,
+        content: bytes | AsyncIterable[bytes] | None = None,
         headers: dict[str, Any] | None = None,
         timeout: float | None = None,
         include_cdf_headers: bool = False,
@@ -282,7 +282,7 @@ class BasicAsyncAPIClient:
         Args:
             method (Literal['GET', 'PUT', 'HEAD']): HTTP method.
             full_url (str): Full URL to make the request to.
-            content (bytes | AsyncIterator[bytes] | None): Optional body content to send along with the request.
+            content (bytes | AsyncIterable[bytes] | None): Optional body content to send along with the request.
             headers (dict[str, Any] | None): Optional headers to include in the request.
             timeout (float | None): Override the default timeout for this request.
             include_cdf_headers (bool): Whether to include Cognite Data Fusion headers in the request. Defaults to False.
@@ -390,7 +390,7 @@ class BasicAsyncAPIClient:
         api_subversion: str | None = None,
         *,
         semaphore: asyncio.BoundedSemaphore | None,
-        content: str | bytes | AsyncIterator[bytes] | None = None,
+        content: str | bytes | AsyncIterable[bytes] | None = None,
     ) -> CogniteHTTPResponse:
         if content is not None and json is not None:
             raise ValueError("Only one of 'content' and 'json' can be passed to '_post'")
@@ -422,7 +422,7 @@ class BasicAsyncAPIClient:
         self,
         url_path: str,
         json: dict[str, Any] | None = None,
-        content: str | bytes | AsyncIterator[bytes] | None = None,
+        content: str | bytes | AsyncIterable[bytes] | None = None,
         params: dict[str, Any] | None = None,
         headers: dict[str, Any] | None = None,
         follow_redirects: bool = False,
