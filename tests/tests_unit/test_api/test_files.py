@@ -651,6 +651,7 @@ class TestFilesAPI:
             httpx2_mock.get_requests()[0].content
         )
 
+    @pytest.mark.filterwarnings("error::DeprecationWarning")  # uses no deprecated endpoint internally
     def test_upload(
         self,
         cognite_client: CogniteClient,
@@ -911,6 +912,7 @@ class TestFilesAPI:
         assert part_size >= FILE_MIN_MULTIPART_SIZE, f"{file_size=}: part_size {part_size} < 5 MiB"
         assert num_parts == expected_parts, f"{file_size=}: expected {expected_parts} parts but got {num_parts}"
 
+    @pytest.mark.filterwarnings("error::DeprecationWarning")  # uses no deprecated endpoint internally
     def test_download(self, cognite_client: CogniteClient, mock_file_download_response: HTTPXMock) -> None:
         with TemporaryDirectory() as tmpdir:  # TODO: Use tmp_path?
             res = cognite_client.files.download(directory=tmpdir, id=[1], external_id=["2"])
@@ -1302,7 +1304,7 @@ class TestFilesAPI:
         peak = self._measure_peak_concurrent_upload_parts(
             async_client,
             lambda: cognite_client.files.upload(path, external_id="test" if path.is_file() else None),
-            "multipart_upload_session",
+            "_init_multipart_upload_session",
             num_parts=concurrency_limit + 2,
         )
 
