@@ -697,7 +697,7 @@ class DatapointsPoster(_DatapointsInserter[_InsertDatapoint]):
             identifier = validate_user_input_dict_with_identifier(obj, required_keys={"datapoints"})
             validated_dps = self._parse_and_validate_dps(obj["datapoints"])
             dps_to_insert[identifier].extend(validated_dps)
-            if isinstance(dps := obj["datapoints"], (Datapoints, DatapointsArray)):
+            if isinstance(dps := obj["datapoints"], Datapoints | DatapointsArray):
                 self._is_string[identifier] = dps.is_string
 
         for identifier, dps in dps_to_insert.items():
@@ -715,11 +715,11 @@ class DatapointsPoster(_DatapointsInserter[_InsertDatapoint]):
         return None if first is None else isinstance(first, str)
 
     async def _lookup_undecided_types(self, to_insert: list[tuple[Identifier, list[_InsertDatapoint]]]) -> None:
-        # If the input datapoints are all missing and/or 'NaN'/'Infinity' literals, they don'tt tell us if the time series
+        # If the input datapoints are all missing and/or 'NaN'/'Infinity' literals, they don't tell us if the time series
         # is numeric or string, so we ask the API. This used to not be a problem when we used JSON, as the backend would
         # happily accept these out-of-range float literals as valid numeric values.
         # If this lookup fails, e.g. no read access, we guess numeric (which will be overwhelmingly the correct option),
-        # and just let if fail during the actual insert.
+        # and just let it fail during the actual insert.
         # Note: We use the private method to avoid the deprecation warning of the public time series API.
         # TODO (v9): Require the user input to define what the data is (numeric/string).
         undecided = [identifier for identifier, _ in to_insert if identifier not in self._is_string]
@@ -736,12 +736,15 @@ class DatapointsPoster(_DatapointsInserter[_InsertDatapoint]):
                     if ts_identifier is not None:
                         known[Identifier(ts_identifier)] = bool(ts.is_string)
         except CogniteException as err:
+            shown = ", ".join(f"{i.name()}={i.as_primitive()!r}" for i in undecided[:10])
+            n_hidden = len(undecided) - 10
+            maybe_extra = f", and {n_hidden} more" if n_hidden > 0 else ""
             warnings.warn(
                 "The SDK was unable to tell if the time series being inserted into are numeric or string, as the datapoints "
                 "have no values to infer it from, and looking up the time series failed (do you lack read access?). "
-                f"{type(err).__name__}: {err}. Will continue with insert assuming numeric for {len(undecided)} time series, "
-                "which will fail if any of them are string.",
-                stacklevel=2,
+                f"{type(err).__name__}: {err}. Will continue with insert assuming numeric for {len(undecided)} time series "
+                f"({shown}{maybe_extra}), which will fail if any of them are string.",
+                stacklevel=3,
             )
         for identifier in undecided:
             self._is_string[identifier] = known.get(identifier, False)

@@ -548,12 +548,26 @@ class TestInsertDatapointsProtobuf:
             status_code=403,
             json={"error": {"code": 403, "message": "Forbidden"}},
         )
-        with pytest.warns(UserWarning, match=r"assuming numeric for 1 time series"):
+        with pytest.warns(UserWarning, match=r"assuming numeric for 1 time series \(id=1\)"):
             cognite_client.time_series.data.insert([(1, None)], id=1)  # type: ignore [arg-type]
         (item,) = _decode_insert_request(
             mock_post_datapoints.get_requests(url=get_url(async_client.time_series.data, "/timeseries/data"))[0]
         ).items
         assert item.WhichOneof("datapointType") == "numericDatapoints"
+
+    def test_failed_type_lookup_warning_lists_at_most_ten_series(
+        self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, mock_post_datapoints: HTTPXMock
+    ) -> None:
+        mock_post_datapoints.add_response(
+            method="POST",
+            url=get_url(async_client.time_series, "/timeseries/byids"),
+            status_code=403,
+            json={"error": {"code": 403, "message": "Forbidden"}},
+        )
+        dps = [{"id": i, "datapoints": [(1, None)]} for i in range(1, 13)]
+        with pytest.warns(UserWarning, match=r"for 12 time series \(id=1, id=2, .*, id=10, and 2 more\)") as record:
+            cognite_client.time_series.data.insert_multiple(dps)  # type: ignore [arg-type]
+        assert "id=11" not in str(record[0].message)
 
     def test_missing_values_and_status_are_sent(
         self, cognite_client: CogniteClient, mock_post_datapoints: HTTPXMock
