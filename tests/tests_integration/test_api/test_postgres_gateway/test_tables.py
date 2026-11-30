@@ -79,7 +79,7 @@ def one_raw_table(cognite_client: CogniteClient) -> tuple[str, str]:
 @pytest.fixture
 def one_table(cognite_client: CogniteClient, one_user: User, one_raw_table: tuple[str, str]) -> Iterator[Table]:
     my_table = RawTableWrite(
-        tablename=f"my_table-{random_string(10)}",
+        tablename=f"my_table_{random_string(10)}",
         options=RawTableOptions(
             database=one_raw_table[0],
             table=one_raw_table[1],
@@ -98,7 +98,7 @@ class TestTables:
     @pytest.mark.skip("flaky")  # TODO: @doctrino
     def test_create_retrieve_delete(self, cognite_client: CogniteClient, one_user: User, one_view: View) -> None:
         my_table = ViewTableWrite(
-            tablename=f"my_table-{random_string(10)}",
+            tablename=f"my_table_{random_string(10)}",
             options=one_view.as_id(),
         )
         username = one_user.username
