@@ -379,14 +379,10 @@ class FakeCogniteResourceGenerator:
             resource_cls = self._random.choice(subclasses)
 
         signature = inspect.signature(resource_cls.__init__)
-        try:
-            type_hint_by_name: Mapping[str, Any] = get_type_hints(resource_cls.__init__, localns=self._type_checking)  # type: ignore[arg-type]
-        except TypeError:
-            # Python 3.10 Type hints cannot be evaluated with get_type_hints,
-            # ref https://stackoverflow.com/questions/66006087/how-to-use-typing-get-type-hints-with-pep585-in-python3-8
-            resource_module_vars = vars(importlib.import_module(resource_cls.__module__))
-            resource_module_vars.update(self._type_checking())
-            type_hint_by_name = self._get_type_hints_3_10(resource_module_vars, signature, vars(resource_cls))
+        # Class namespace is included so that nested classes (e.g. Capability.Action) can be resolved:
+        type_hint_by_name: Mapping[str, Any] = get_type_hints(
+            resource_cls.__init__, localns={**self._type_checking(), **vars(resource_cls)}
+        )
 
         keyword_arguments: dict[str, Any] = {}
         positional_arguments: list[Any] = []
@@ -700,30 +696,6 @@ class FakeCogniteResourceGenerator:
             "NumpyFloat64Array": npt.NDArray[np.float64],
             "NumpyObjArray": npt.NDArray[np.object_],
         }
-
-    @classmethod
-    def _get_type_hints_3_10(
-        cls, resource_module_vars: dict[str, Any], signature310: inspect.Signature, local_vars: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        return {
-            name: cls._create_type_hint_3_10(parameter.annotation, resource_module_vars, local_vars)
-            for name, parameter in signature310.parameters.items()
-            if name != "self"
-        }
-
-    @classmethod
-    def _create_type_hint_3_10(
-        cls, annotation: str, resource_module_vars: dict[str, Any], local_vars: Mapping[str, Any]
-    ) -> Any:
-        if annotation.endswith(" | None"):
-            annotation = annotation[:-7]
-        annotation = annotation.replace("SequenceNotStr", "Sequence")
-        try:
-            return eval(annotation, resource_module_vars, local_vars)
-        except TypeError:
-            # Python 3.10 Type Hint
-            if annotation.startswith("Sequence[") and annotation.endswith("]"):
-                return typing.Sequence[cls._create_type_hint_3_10(annotation[9:-1], resource_module_vars, local_vars)]  # type: ignore[misc]
 
 
 def get_or_raise(obj: T | None) -> T:
