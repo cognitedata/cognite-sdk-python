@@ -700,11 +700,10 @@ class DatapointsAPI(APIClient):
             on the returned ``DatapointsList`` object, then specify if you want `id` or `external_id`. Note: If you fetch a time series
             by using `id`, you can still access it with its `external_id` (and the opposite way around), if you know it:
 
-                >>> from datetime import datetime, timezone
-                >>> utc = timezone.utc
+                >>> from datetime import UTC, datetime
                 >>> dps_lst = client.time_series.data.retrieve(
-                ...     start=datetime(1907, 10, 14, tzinfo=utc),
-                ...     end=datetime(1907, 11, 6, tzinfo=utc),
+                ...     start=datetime(1907, 10, 14, tzinfo=UTC),
+                ...     end=datetime(1907, 11, 6, tzinfo=UTC),
                 ...     id=[42, 43, 44, ..., 499, 500],
                 ... )
                 >>> ts_350 = dps_lst.get(id=350)  # ``Datapoints`` object
@@ -737,7 +736,7 @@ class DatapointsAPI(APIClient):
 
                 >>> import itertools
                 >>> month_starts = [
-                ...     datetime(year, month, 1, tzinfo=utc)
+                ...     datetime(year, month, 1, tzinfo=UTC)
                 ...     for year, month in itertools.product(range(2000, 2011), range(1, 13))
                 ... ]
                 >>> dps_lst = client.time_series.data.retrieve(
@@ -1023,12 +1022,12 @@ class DatapointsAPI(APIClient):
 
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes.data_modeling import NodeId
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> dps = client.time_series.data.retrieve_arrays(
                 ...     instance_id=NodeId("my-space", "my-ts-xid"),
-                ...     start=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                ...     start=datetime(2020, 1, 1, tzinfo=UTC),
                 ...     aggregates=["min", "max"],
                 ...     granularity="7d",
                 ... )
@@ -1185,7 +1184,7 @@ class DatapointsAPI(APIClient):
             Get the pandas dataframe with a uniform index (fixed spacing between points) of 1 day, for two time series with
             individually specified aggregates, from 1990 through 2020:
 
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> from cognite.client.data_classes import DatapointsQuery
                 >>> df = client.time_series.data.retrieve_dataframe(
                 ...     external_id=[
@@ -1195,8 +1194,8 @@ class DatapointsAPI(APIClient):
                 ...         ),
                 ...     ],
                 ...     granularity="1d",
-                ...     start=datetime(1990, 1, 1, tzinfo=timezone.utc),
-                ...     end=datetime(2020, 12, 31, tzinfo=timezone.utc),
+                ...     start=datetime(1990, 1, 1, tzinfo=UTC),
+                ...     end=datetime(2020, 12, 31, tzinfo=UTC),
                 ...     uniform_index=True,
                 ... )
 
@@ -1576,11 +1575,11 @@ class DatapointsAPI(APIClient):
             for individual customisation of 'target_unit', 'target_unit_system', 'include_status', 'ignore_bad_datapoints'
             and 'treat_uncertain_as_bad'.
 
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> id_queries = [
                 ...     123,
                 ...     LatestDatapointQuery(id=456, before="1w-ago"),
-                ...     LatestDatapointQuery(id=789, before=datetime(2018, 1, 1, tzinfo=timezone.utc)),
+                ...     LatestDatapointQuery(id=789, before=datetime(2018, 1, 1, tzinfo=UTC)),
                 ...     LatestDatapointQuery(id=987, target_unit="temperature:deg_f"),
                 ... ]
                 >>> ext_id_queries = [
@@ -1672,14 +1671,14 @@ class DatapointsAPI(APIClient):
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes import StatusCode
                 >>> from cognite.client.data_classes.data_modeling import NodeId
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> datapoints = [
-                ...     (datetime(2018, 1, 1, tzinfo=timezone.utc), 1000),
-                ...     (datetime(2018, 1, 2, tzinfo=timezone.utc), 2000, StatusCode.Good),
-                ...     (datetime(2018, 1, 3, tzinfo=timezone.utc), 3000, StatusCode.Uncertain),
-                ...     (datetime(2018, 1, 4, tzinfo=timezone.utc), None, StatusCode.Bad),
+                ...     (datetime(2018, 1, 1, tzinfo=UTC), 1000),
+                ...     (datetime(2018, 1, 2, tzinfo=UTC), 2000, StatusCode.Good),
+                ...     (datetime(2018, 1, 3, tzinfo=UTC), 3000, StatusCode.Uncertain),
+                ...     (datetime(2018, 1, 4, tzinfo=UTC), None, StatusCode.Bad),
                 ... ]
                 >>> client.time_series.data.insert(
                 ...     datapoints, instance_id=NodeId("my-space", "my-ts-xid")
@@ -1774,29 +1773,29 @@ class DatapointsAPI(APIClient):
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes.data_modeling import NodeId
                 >>> from cognite.client.data_classes import StatusCode
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> to_insert = [
                 ...     {
                 ...         "id": 1,
                 ...         "datapoints": [
-                ...             (datetime(2018, 1, 1, tzinfo=timezone.utc), 1000),
-                ...             (datetime(2018, 1, 2, tzinfo=timezone.utc), 2000, StatusCode.Good),
+                ...             (datetime(2018, 1, 1, tzinfo=UTC), 1000),
+                ...             (datetime(2018, 1, 2, tzinfo=UTC), 2000, StatusCode.Good),
                 ...         ],
                 ...     },
                 ...     {
                 ...         "external_id": "foo",
                 ...         "datapoints": [
-                ...             (datetime(2018, 1, 3, tzinfo=timezone.utc), 3000),
-                ...             (datetime(2018, 1, 4, tzinfo=timezone.utc), 4000, StatusCode.Uncertain),
+                ...             (datetime(2018, 1, 3, tzinfo=UTC), 3000),
+                ...             (datetime(2018, 1, 4, tzinfo=UTC), 4000, StatusCode.Uncertain),
                 ...         ],
                 ...     },
                 ...     {
                 ...         "instance_id": NodeId("my-space", "my-ts-xid"),
                 ...         "datapoints": [
-                ...             (datetime(2018, 1, 5, tzinfo=timezone.utc), 5000),
-                ...             (datetime(2018, 1, 6, tzinfo=timezone.utc), None, StatusCode.Bad),
+                ...             (datetime(2018, 1, 5, tzinfo=UTC), 5000),
+                ...             (datetime(2018, 1, 6, tzinfo=UTC), None, StatusCode.Bad),
                 ...         ],
                 ...     },
                 ... ]
