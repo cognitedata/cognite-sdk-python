@@ -59,7 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
       - uses: ./.github/actions/setup
+      # External sites are flaky (timeouts, bot protection), so only check links for releases and manual runs:
       - name: Run docs linkcheck
+        if: >-
+          github.event_name == 'workflow_dispatch'
+          || startsWith(github.head_ref, 'release-please--')
+          || startsWith(github.event.merge_group.head_commit.message, 'chore(master): release')
         working-directory: ./docs
         run: uv run make linkcheck SPHINXOPTS="-W"
       - name: Build docs
@@ -102,11 +107,11 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", "3.15"]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
           # When bumping the lowest supported Python, update this cell (it drives integration tests + coverage):
           - os: windows-latest
-            python-version: "3.10"
+            python-version: "3.11"
             integration: true
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6

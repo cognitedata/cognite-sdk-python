@@ -4,9 +4,7 @@ import warnings
 from collections.abc import Sequence
 from datetime import datetime
 from enum import auto
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

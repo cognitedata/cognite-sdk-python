@@ -12,10 +12,9 @@ from typing import (
     Literal,
     NoReturn,
     TypeVar,
+    assert_never,
     cast,
 )
-
-from typing_extensions import assert_never
 
 from cognite.client._constants import _RUNNING_IN_PYODIDE
 from cognite.client.exceptions import CogniteAPIError, CogniteDuplicatedError, CogniteNotFoundError

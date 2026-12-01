@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
-
-from typing_extensions import Self
+from typing import Any, Self
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList, ExternalIDTransformerMixin
 from cognite.client.data_classes.integrations.errors import IntegrationErrorList

@@ -15,6 +15,7 @@ from typing import (
     Generic,
     Literal,
     Protocol,
+    Self,
     SupportsIndex,
     TypeAlias,
     TypeVar,
@@ -23,8 +24,6 @@ from typing import (
     overload,
     runtime_checkable,
 )
-
-from typing_extensions import Self
 
 from cognite.client.exceptions import CogniteMissingClientError
 from cognite.client.utils import _json_extended as _json

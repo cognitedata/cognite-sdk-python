@@ -1,6 +1,6 @@
 [project]
 name = "cognite-sdk"
-version = "8.25.0"
+version = "8.26.0"
 
 description = "Cognite Python SDK"
 readme = "README.md"
@@ -11,7 +11,7 @@ authors = [
 ]
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-requires-python = ">= 3.10, <4"
+requires-python = ">= 3.11, <4"
 dependencies = [
     "httpx2 (>=2, <3)",
     "msal (>=1.31, <2)",
@@ -25,10 +25,9 @@ dependencies = [
 
 [project.optional-dependencies]
 numpy = [
-    "numpy (>=1.25, <2.3); python_version == '3.10'",
     "numpy (>=1.25, <2.5); python_version == '3.11'",
     "numpy >=1.26; python_version >= '3.12'"
-]  # numpy 2.3 drops Python 3.10; numpy 2.5 drops Python 3.11
+]  # numpy 2.5 drops Python 3.11
 sympy = ["sympy"]
 pandas = ["pandas >=2.1"]
 geo = [
@@ -38,7 +37,6 @@ geo = [
 ]
 yaml = ["PyYAML (>=6, <7)"]
 all = [
-    "numpy (>=1.25, <2.3); python_version == '3.10'",
     "numpy (>=1.25, <2.5); python_version == '3.11'",
     "numpy >=1.26; python_version >= '3.12'",
     "sympy",
@@ -57,7 +55,6 @@ dev = [
     "pytest-xdist >=2",
     "twine >=4.0.1",
     "pre-commit >=3",
-    "toml (>=0, <1)",
     "python-dotenv (>=1, <2)",
     "mypy[faster-cache] (>=2, <3)",
     "types-backports (>=0, <1)",
@@ -77,10 +74,10 @@ dev = [
     "ipykernel (>=7.2.0, <8)",
 ]
 docs = [
-    "sphinx ==8.1.*",  # Increase when Python 3.10 support is dropped
+    "sphinx ==9.0.*",  # Increase when Python 3.11 support is dropped
     "sphinx-rtd-theme >=1",
     "sphinx-copybutton (>=0.5.2, <0.6)",
-    "sphinx-autosummary-accessors (>=2025.3.1, <2026)"
+    "sphinx-autosummary-accessors (>=2025.3.1, <2027)"
 ]
 
 [project.urls]
@@ -88,7 +85,7 @@ Documentation = "https://cognite-sdk-python.readthedocs-hosted.com"
 
 [tool.ruff]
 line-length = 120
-target-version = "py310"
+target-version = "py311"
 exclude = ["cognite/client/_proto"]
 
 [tool.ruff.lint]

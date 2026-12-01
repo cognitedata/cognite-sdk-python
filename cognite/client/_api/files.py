@@ -8,10 +8,10 @@ import warnings
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
-from typing import Any, BinaryIO, Literal, overload
+from typing import Any, BinaryIO, Literal, assert_never, overload
 from urllib.parse import urlparse
 
-from typing_extensions import assert_never, deprecated
+from typing_extensions import deprecated
 
 from cognite.client._api_client import APIClient
 from cognite.client._constants import (
