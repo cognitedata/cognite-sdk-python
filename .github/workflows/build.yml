@@ -59,7 +59,12 @@ jobs:
     steps:
       - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8 # v6
       - uses: ./.github/actions/setup
+      # External sites are flaky (timeouts, bot protection), so only check links for releases and manual runs:
       - name: Run docs linkcheck
+        if: >-
+          github.event_name == 'workflow_dispatch'
+          || startsWith(github.head_ref, 'release-please--')
+          || startsWith(github.event.merge_group.head_commit.message, 'chore(master): release')
         working-directory: ./docs
         run: uv run make linkcheck SPHINXOPTS="-W"
       - name: Build docs
