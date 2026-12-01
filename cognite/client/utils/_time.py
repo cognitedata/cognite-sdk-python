@@ -113,6 +113,7 @@ def datetime_to_ms(dt: datetime) -> int:
         return int(1000 * dt.timestamp())
     except OSError as e:
         # OSError is raised if dt.timestamp() is called before 1970-01-01 on Windows for naive datetime.
+        # Note: This is no longer the case on Python 3.15+, where timestamp() doesn't depend on the platform mktime().
         raise ValueError(
             "Failed to convert datetime to epoch. This likely because you are using a naive datetime. "
             "Try using a timezone aware datetime instead."

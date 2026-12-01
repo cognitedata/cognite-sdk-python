@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import platform
 import re
+import sys
 import time
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
@@ -109,7 +110,10 @@ class TestDatetimeToMs:
             assert datetime_to_ms(datetime(2018, 1, 31, tzinfo=None)) == expected_ms
             assert timestamp_to_ms(datetime(2018, 1, 31, tzinfo=None)) == expected_ms
 
-    @pytest.mark.skipif(platform.system() != "Windows", reason="Windows is typically unable to handle negative epochs.")
+    @pytest.mark.skipif(
+        platform.system() != "Windows" or sys.version_info >= (3, 15),
+        reason="Windows is typically unable to handle negative epochs (no longer the case on Python 3.15+).",
+    )
     def test_naive_datetime_to_ms_windows(self) -> None:
         with pytest.raises(
             ValueError,
