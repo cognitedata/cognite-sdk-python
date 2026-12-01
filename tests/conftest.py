@@ -141,7 +141,7 @@ def shuffle_test_modules(items: list[pytest.Item]) -> None:
 
     How this function works:
     - Deterministic per matrix job: Generates a seed based on GITHUB_RUN_ID, GITHUB_JOB,
-      RUNNER_OS, and the Python version. This forces each matrix runner (e.g., Linux 3.10
+      RUNNER_OS, and the Python version. This forces each matrix runner (e.g., Linux 3.11
       and Windows 3.14) to run test files in a completely different order.
     - xdist-safe: All 8 workers inside the SAME matrix runner calculate the exact same
       seed, preserving `--dist loadscope` scheduling efficiency.

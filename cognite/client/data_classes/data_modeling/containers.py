@@ -4,9 +4,7 @@ from abc import ABC, abstractmethod
 from builtins import type as type_
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Literal, TypeVar, cast
-
-from typing_extensions import Self
+from typing import Any, Literal, Self, TypeVar, cast
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

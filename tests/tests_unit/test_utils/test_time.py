@@ -3,7 +3,7 @@ from __future__ import annotations
 import platform
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -57,7 +57,7 @@ def test_parse_str_timezone_offset(offset_inp: str, expected: timedelta) -> None
         ("Europe/Oslo", ZoneInfo("Europe/Oslo")),
         ("Asia/Tokyo", ZoneInfo("Asia/Tokyo")),
         ("GMT", ZoneInfo("GMT")),
-        ("UTC-0", timezone.utc),
+        ("UTC-0", UTC),
         ("UTC+01:15", timezone(timedelta(seconds=4500))),
     ),
 )
@@ -76,7 +76,7 @@ class TestDatetimeToMsIsoTimestamp:
     @pytest.mark.dsl
     def test_timezone_cet(self) -> None:
         input_datetime = datetime(2021, 1, 1, 0, 0, 0, 0, tzinfo=ZoneInfo("CET"))
-        utc_datetime = input_datetime.astimezone(timezone.utc)
+        utc_datetime = input_datetime.astimezone(UTC)
         assert datetime_to_ms_iso_timestamp(input_datetime) == "2021-01-01T00:00:00.000+01:00"
         assert datetime_to_ms_iso_timestamp(utc_datetime) == "2020-12-31T23:00:00.000+00:00"
 
@@ -122,7 +122,7 @@ class TestDatetimeToMs:
             datetime_to_ms(datetime(1925, 8, 3))
 
     def test_aware_datetime_to_ms(self) -> None:
-        utc = timezone.utc
+        utc = UTC
         assert datetime_to_ms(datetime(2018, 1, 31, tzinfo=utc)) == 1517356800000
         assert datetime_to_ms(datetime(2018, 1, 31, 11, 11, 11, tzinfo=utc)) == 1517397071000
         assert datetime_to_ms(datetime(100, 1, 31, tzinfo=utc)) == -59008867200000
@@ -135,7 +135,7 @@ class TestDatetimeToMs:
         assert datetime_to_ms(datetime(2020, 10, 31, 12, tzinfo=ZoneInfo("America/Los_Angeles"))) == 1604170800000
 
     def test_ms_to_datetime__valid_input(self) -> None:  # TODO: Many tests here could benefit from parametrize
-        utc = timezone.utc
+        utc = UTC
         assert ms_to_datetime(1517356800000) == datetime(2018, 1, 31, tzinfo=utc)
         assert ms_to_datetime(1517397071000) == datetime(2018, 1, 31, 11, 11, 11, tzinfo=utc)
         assert ms_to_datetime(MIN_TIMESTAMP_MS) == datetime(1900, 1, 1, 0, 0, tzinfo=utc)
@@ -224,7 +224,7 @@ class TestTimestampToMs:
         time_now = timestamp_to_ms("now")
         assert abs(expected_time_now - time_now) > 190
 
-    @pytest.mark.parametrize("t", [MIN_TIMESTAMP_MS - 1, datetime(1899, 12, 31, tzinfo=timezone.utc), "100000000w-ago"])
+    @pytest.mark.parametrize("t", [MIN_TIMESTAMP_MS - 1, datetime(1899, 12, 31, tzinfo=UTC), "100000000w-ago"])
     def test_negative(self, t: int | float | str | datetime) -> None:
         with pytest.raises(ValueError, match=re.escape("must represent a time after 1.1.1900")):
             timestamp_to_ms(t)
@@ -234,7 +234,7 @@ class TestConvertDataModelingTimestamp:
     @pytest.mark.parametrize(
         "timestamp_str, expected",
         [
-            ("2021-01-01T00:00:00.000+00:00", datetime(2021, 1, 1, 0, 0, 0, 0, tzinfo=timezone.utc)),
+            ("2021-01-01T00:00:00.000+00:00", datetime(2021, 1, 1, 0, 0, 0, 0, tzinfo=UTC)),
             ("2021-01-01T00:00:00.000+01:00", datetime(2021, 1, 1, 0, 0, 0, 0, tzinfo=timezone(timedelta(hours=1)))),
             (
                 "2021-01-01T00:00:00.000+01:15",
@@ -244,7 +244,9 @@ class TestConvertDataModelingTimestamp:
                 "2021-01-01T00:00:00.000-01:15",
                 datetime(2021, 1, 1, 0, 0, 0, 0, tzinfo=timezone(timedelta(hours=-1, minutes=-15))),
             ),
-            ("2024-09-03T09:36:01.17+00:00", datetime(2024, 9, 3, 9, 36, 1, 170000, tzinfo=timezone.utc)),
+            ("2024-09-03T09:36:01.17+00:00", datetime(2024, 9, 3, 9, 36, 1, 170000, tzinfo=UTC)),
+            ("2024-09-03T09:36:01.1Z", datetime(2024, 9, 3, 9, 36, 1, 100000, tzinfo=UTC)),
+            ("2024-09-03T09:36:01Z", datetime(2024, 9, 3, 9, 36, 1, tzinfo=UTC)),
         ],
     )
     def test_valid_timestamp_str(self, timestamp_str: str, expected: datetime) -> None:

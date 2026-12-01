@@ -4,9 +4,7 @@ from abc import ABC
 from collections import UserDict
 from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
-
-from typing_extensions import Never, Self, assert_never
+from typing import TYPE_CHECKING, Any, Generic, Literal, Never, Self, TypeVar, assert_never
 
 from cognite.client.data_classes._base import CogniteResource, UnknownCogniteResource
 from cognite.client.data_classes.data_modeling.ids import ContainerId, PropertyId, ViewId, ViewIdentifier

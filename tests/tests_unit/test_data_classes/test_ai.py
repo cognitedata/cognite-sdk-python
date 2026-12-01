@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -39,7 +39,7 @@ class TestForecastInputTimeSeries:
         series = ForecastInputTimeSeries(
             "21-PT-1019",
             [
-                ForecastInputDatapoint(datetime(2026, 10, 1, tzinfo=timezone.utc), 42.1),
+                ForecastInputDatapoint(datetime(2026, 10, 1, tzinfo=UTC), 42.1),
                 ForecastInputDatapoint(1790812860000, None, missing=True),
             ],
         )

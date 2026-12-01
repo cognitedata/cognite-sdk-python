@@ -5,11 +5,10 @@ from collections.abc import Callable
 from copy import deepcopy
 from decimal import Decimal
 from inspect import signature
-from typing import Any
+from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from typing_extensions import Self
 
 from cognite.client import AsyncCogniteClient, ClientConfig
 from cognite.client.credentials import Token

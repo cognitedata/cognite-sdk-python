@@ -17,7 +17,7 @@ import warnings
 from collections import UserList
 from collections.abc import Callable, Iterator, Sequence, Sized
 from contextlib import nullcontext as does_not_raise
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
@@ -258,7 +258,7 @@ def instance_ts_latest(cognite_client: CogniteClient, instance_id_test_space: st
     )
     instance_id = cognite_client.data_modeling.instances.apply(ts).nodes[0].as_id()
     # Add a datapoint at "now" equal to with value equal to its timestamp:
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     cognite_client.time_series.data.insert([(now, now.timestamp())], instance_id=instance_id)
     return instance_id
 
@@ -533,9 +533,9 @@ class TestTimeSeriesCreatedInDMS:
 
         numbers = random_cognite_ids(3)
         datapoints: list[tuple[datetime, int, int] | tuple[datetime, int]] = [
-            (datetime(2018, 1, 1, tzinfo=timezone.utc), numbers[0]),
-            (datetime(2018, 1, 2, tzinfo=timezone.utc), numbers[1], StatusCode.Good),
-            (datetime(2018, 1, 3, tzinfo=timezone.utc), numbers[2], StatusCode.Uncertain),
+            (datetime(2018, 1, 1, tzinfo=UTC), numbers[0]),
+            (datetime(2018, 1, 2, tzinfo=UTC), numbers[1], StatusCode.Good),
+            (datetime(2018, 1, 3, tzinfo=UTC), numbers[2], StatusCode.Uncertain),
         ]
         cognite_client.time_series.data.insert(datapoints, instance_id=inst_id)
 
@@ -736,8 +736,8 @@ class TestInsertStateDatapoints:
                 [
                     {"timestamp": datetime(2021, 1, 15, tzinfo=ZoneInfo("Europe/Oslo")), "numericValue": -1},
                     StateDatapointWrite(datetime(2022, 1, 15, tzinfo=ZoneInfo("Europe/Oslo")), numeric_value=0),
-                    {"timestamp": datetime(2023, 1, 15, tzinfo=timezone.utc), "numericValue": -1},
-                    StateDatapointWrite(datetime(2024, 1, 15, tzinfo=timezone.utc), numeric_value=0),
+                    {"timestamp": datetime(2023, 1, 15, tzinfo=UTC), "numericValue": -1},
+                    StateDatapointWrite(datetime(2024, 1, 15, tzinfo=UTC), numeric_value=0),
                     {"timestamp": datetime(2025, 1, 15, tzinfo=None), "numericValue": -1},
                     StateDatapointWrite(datetime(2026, 1, 15, tzinfo=None), numeric_value=0),
                 ],
@@ -2879,8 +2879,8 @@ class TestRetrieveAggregateDatapointsAPI:
         for endpoint in retrieve_endpoints:
             dps = endpoint(
                 id=string_ts.id,
-                start=datetime(2023, 1, 1, tzinfo=timezone.utc),
-                end=datetime(2023, 1, 9, tzinfo=timezone.utc),
+                start=datetime(2023, 1, 1, tzinfo=UTC),
+                end=datetime(2023, 1, 9, tzinfo=UTC),
                 granularity="2d",
                 aggregates=[
                     "count",
@@ -4033,12 +4033,12 @@ class TestRetrieveLatestDatapointsAPI:
         for dp in (dp1, dps_lst[-1]):  # 'instance_ts_id' may not have any last dp
             assert dp.instance_id == instance_ts_latest
             assert dp.timestamp is not None
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             assert now - timedelta(minutes=2) < dp.timestamp < now
 
             assert isinstance(dp.value, float)
             int_ts_seconds = int(dp.timestamp.timestamp())
-            assert dp.timestamp.tzinfo == timezone.utc
+            assert dp.timestamp.tzinfo == UTC
             assert int_ts_seconds == int(dp.value)
 
     def test_instance_id_and_missing(self, cognite_client: CogniteClient, instance_ts_id: NodeId) -> None:
@@ -4140,9 +4140,7 @@ class TestInsertDatapointsAPI:
         new_ts: TimeSeries,
         monkeypatch: MonkeyPatch,
     ) -> None:
-        datapoints = [
-            (datetime(year=1950, month=1, day=1, hour=1, minute=i, tzinfo=timezone.utc), i) for i in range(60)
-        ]
+        datapoints = [(datetime(year=1950, month=1, day=1, hour=1, minute=i, tzinfo=UTC), i) for i in range(60)]
         monkeypatch.setattr(async_client.time_series.data, "_DPS_INSERT_LIMIT", 30)
         monkeypatch.setattr(async_client.time_series.data, "_POST_DPS_OBJECTS_LIMIT", 30)
         cognite_client.time_series.data.insert(datapoints, id=new_ts.id)

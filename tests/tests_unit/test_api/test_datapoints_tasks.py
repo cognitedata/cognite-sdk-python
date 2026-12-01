@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 import re
 from collections.abc import Iterable, Sequence
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -138,7 +138,7 @@ class TestSingleTSQueryValidator:
             (-123, "now"),
             (-123, -12),
             (1, datetime.now()),
-            (1, datetime.now(timezone.utc)),
+            (1, datetime.now(UTC)),
         ),
     )
     def test_function__verify_time_range__valid_inputs(
@@ -161,7 +161,7 @@ class TestSingleTSQueryValidator:
             ("now", -123),
             ("now", 123),
             (datetime.now(), 123),
-            (datetime.now(timezone.utc), 123),
+            (datetime.now(UTC), 123),
         ),
     )
     def test_function__verify_time_range__raises(

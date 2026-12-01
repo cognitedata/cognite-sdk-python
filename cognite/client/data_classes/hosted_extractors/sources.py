@@ -4,9 +4,7 @@ import itertools
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal, NoReturn, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NoReturn, Self, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,

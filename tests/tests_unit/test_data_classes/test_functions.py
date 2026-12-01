@@ -113,7 +113,7 @@ class TestFunctionCallLog:
     @pytest.fixture(scope="class")
     @classmethod
     def entries(cls) -> list[tuple[datetime.datetime, str]]:
-        start_ts = datetime.datetime(2023, 10, 4, 10, 30, 4, 123000, tzinfo=datetime.timezone.utc)
+        start_ts = datetime.datetime(2023, 10, 4, 10, 30, 4, 123000, tzinfo=datetime.UTC)
         ms_delta = datetime.timedelta(milliseconds=100)
         return [(start_ts + i * ms_delta, f"line {i}") for i in range(10)]
 
@@ -134,7 +134,7 @@ class TestFunctionCallLog:
 
 class TestFunctionCallLogEntry:
     def test_format_with_timestamp(self) -> None:
-        ts = datetime.datetime(2023, 10, 4, 10, 30, 4, 123000, tzinfo=datetime.timezone.utc)
+        ts = datetime.datetime(2023, 10, 4, 10, 30, 4, 123000, tzinfo=datetime.UTC)
         entry = FunctionCallLogEntry(timestamp=datetime_to_ms(ts), message="line one")
 
         assert entry._format(with_timestamps=True) == f"[{ts}] line one"

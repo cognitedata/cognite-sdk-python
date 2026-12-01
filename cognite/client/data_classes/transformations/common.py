@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, ClassVar
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Self
 
 from cognite.client.credentials import OAuthClientCredentials
 from cognite.client.data_classes._base import CogniteResource, UnknownCogniteResource

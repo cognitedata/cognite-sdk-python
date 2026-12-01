@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-from enum import Enum
-from typing import Any, Literal
-
-from typing_extensions import Self
+from enum import StrEnum
+from typing import Any, Literal, Self
 
 from cognite.client.data_classes._base import (
     CogniteFilter,
@@ -18,7 +16,7 @@ from cognite.client.utils._async_helpers import run_sync
 from cognite.client.utils._text import copy_doc_from_async
 
 
-class TransformationJobStatus(str, Enum):
+class TransformationJobStatus(StrEnum):
     RUNNING = "Running"
     CREATED = "Created"
     COMPLETED = "Completed"

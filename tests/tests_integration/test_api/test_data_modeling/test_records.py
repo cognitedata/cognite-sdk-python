@@ -4,7 +4,7 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -47,7 +47,7 @@ def an_hour_ago() -> datetime:
 
     The API does not understand the "1h-ago" shorthand that the rest of the SDK accepts, so use a datetime.
     """
-    return datetime.now(timezone.utc) - timedelta(hours=1)
+    return datetime.now(UTC) - timedelta(hours=1)
 
 
 def assert_eventually(assertion: Callable[[], None]) -> None:
