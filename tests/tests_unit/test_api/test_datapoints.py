@@ -13,6 +13,7 @@ from datetime import UTC, datetime
 from random import choice, randint, random, shuffle
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, cast
+from unittest.mock import AsyncMock, Mock
 
 import pytest
 from _pytest.monkeypatch import MonkeyPatch
@@ -28,7 +29,12 @@ from cognite.client._proto.data_point_list_response_pb2 import (
     DataPointListItem,
     DataPointListResponse,
 )
-from cognite.client._proto.data_points_pb2 import StringAggregateDatapoint, StringAggregateDatapoints
+from cognite.client._proto.data_points_pb2 import (
+    NumericDatapoint,
+    NumericDatapoints,
+    StringAggregateDatapoint,
+    StringAggregateDatapoints,
+)
 from cognite.client.config import global_config
 from cognite.client.data_classes import (
     Datapoint,
@@ -889,6 +895,67 @@ class TestFetchAllDoesNotLeakTaskExceptions:
         assert isinstance(unknown_failed[0], ConnectionError)
         assert sum(task.cancelled() for task in tasks) == 2, "Sibling tasks should have been cancelled, not awaited"
         assert not captured, f"asyncio reported unhandled exception(s): {captured}"
+
+
+class TestChunkingFetcherWithSharedSemaphore:
+    """Regression tests for GitHub issue #2954: The read semaphore is shared by all datapoints reads for the same
+    project on the same event loop. When others used all of it, the chunking fetcher scheduled nothing and silently
+    returned truncated results."""
+
+    @staticmethod
+    def fake_dps_api(request: Any) -> Response:
+        items = []
+        for item in jsgz_load(request.content)["items"]:
+            # One datapoint every second. We store the next start timestamp in the cursor:
+            start = int(item.get("cursor") or item["start"])
+            timestamps = range(-(-start // 1000) * 1000, item["end"], 1000)
+            dps = [NumericDatapoint(timestamp=ts, value=ts) for ts in timestamps[: item["limit"]]]
+            cursor = str(timestamps[item["limit"]]) if len(timestamps) > item["limit"] else ""
+            items.append(
+                DataPointListItem(id=item["id"], numericDatapoints=NumericDatapoints(datapoints=dps), nextCursor=cursor)
+            )
+        return Response(200, content=DataPointListResponse(items=items).SerializeToString())
+
+    @pytest.fixture
+    def chunking_fetcher_only(
+        self, async_client: AsyncCogniteClient, httpx2_mock: HTTPXMock, monkeypatch: MonkeyPatch
+    ) -> None:
+        url = get_url(async_client.time_series.data, "/timeseries/data/list")
+        httpx2_mock.add_callback(self.fake_dps_api, method="POST", url=url, is_reusable=True)
+        # Lower the request limit, so that each time series needs several requests:
+        monkeypatch.setattr(dps_api := async_client.time_series.data, "_DPS_LIMIT_RAW", 4)
+        monkeypatch.setattr(dps_api.query_validator, "dps_limit_raw", 4)
+        # Ensure chunking mode by patching out eager:
+        monkeypatch.setattr("cognite.client._api.datapoints.EagerDpsFetcher", None)
+
+    @pytest.mark.usefixtures("chunking_fetcher_only")
+    def test_semaphore_used_by_others(self, cognite_client: CogniteClient, monkeypatch: MonkeyPatch) -> None:
+        # Pretend other reads always hold the entire semaphore when we check it:
+        monkeypatch.setattr(dps_io.ChunkingDpsFetcher, "semaphore_has_bandwidth", staticmethod(lambda sem: False))
+
+        with override_semaphore(1, target="datapoints"):  # 2 time series > 1 -> chunking fetcher
+            res = cognite_client.time_series.data.retrieve(id=[1, 2], start=0, end=10_000, limit=None)
+
+        assert len(res) == 2
+        for dps in res:
+            assert dps.timestamp == list(range(0, 10_000, 1000))
+
+    @pytest.mark.usefixtures("chunking_fetcher_only")
+    @pytest.mark.parametrize(
+        "method, noop",
+        [
+            ("_queue_new_subtasks", AsyncMock),  # subtasks are left in the pools
+            ("_add_to_subtask_pools", Mock),  # subtasks are lost before reaching the pools
+        ],
+    )
+    def test_raises_rather_than_returning_partial_results(
+        self, method: str, noop: type[Mock], cognite_client: CogniteClient, monkeypatch: MonkeyPatch
+    ) -> None:
+        # Simulate a bug where the fetcher stops before all subtasks have been fetched:
+        monkeypatch.setattr(dps_io.ChunkingDpsFetcher, method, noop())
+
+        with override_semaphore(1, target="datapoints"), pytest.raises(RuntimeError, match="before all subtasks"):
+            cognite_client.time_series.data.retrieve(id=[1, 2], start=0, end=10_000, limit=None)
 
 
 @pytest.fixture

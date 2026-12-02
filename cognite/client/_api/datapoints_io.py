@@ -319,6 +319,12 @@ class ChunkingDpsFetcher(DpsFetchStrategy):
             await self._queue_new_subtasks(futures_dct)
             await self._fetch_until_complete(futures_dct, unknown_failed)
             await self._raise_if_unknown_failed(unknown_failed, futures_dct)
+            if not all(task.is_done for task in ts_tasks_left):
+                # Should never happen, but we never want to silently return partial results:
+                raise RuntimeError(
+                    "Datapoints fetching stopped before all subtasks were completed. Please report this bug at "
+                    "https://github.com/cognitedata/cognite-sdk-python/issues"
+                )
 
         # Return only non-missing time series tasks in correct order given by `all_queries`:
         for task in filter(None, map(ts_task_lookup.get, self.all_queries)):
@@ -440,7 +446,11 @@ class ChunkingDpsFetcher(DpsFetchStrategy):
         # So, simply put, we wait to create a new request until we know we can schedule it immediately.
         # That leaves room for as many done tasks as possible to have been added to the subtask pools
         # in the meantime (we ofc also check that we have subtasks to schedule).
-        while self.semaphore_has_bandwidth(self.semaphore) and any(self.subtask_pools):
+        # Note: The semaphore is shared with all other datapoints reads for the same project on this event loop,
+        # so it may be fully used by others. We must therefore always keep at least one request of our own in
+        # flight (it will simply wait for the semaphore), or else nothing would wake us up to schedule the
+        # remaining subtasks:
+        while any(self.subtask_pools) and (not futures_dct or self.semaphore_has_bandwidth(self.semaphore)):
             payload, subtask_lst = self._combine_subtasks_into_new_request()
             future = asyncio.create_task(self._request_datapoints(payload))
             futures_dct[future] = subtask_lst
