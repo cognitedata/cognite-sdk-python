@@ -319,6 +319,12 @@ class ChunkingDpsFetcher(DpsFetchStrategy):
             await self._queue_new_subtasks(futures_dct)
             await self._fetch_until_complete(futures_dct, unknown_failed)
             await self._raise_if_unknown_failed(unknown_failed, futures_dct)
+            if not all(task.is_done for task in ts_tasks_left):
+                # Should never happen, but we never want to silently return partial results:
+                raise RuntimeError(
+                    "Datapoints fetching stopped before all subtasks were completed. Please report this bug at "
+                    "https://github.com/cognitedata/cognite-sdk-python/issues"
+                )
 
         # Return only non-missing time series tasks in correct order given by `all_queries`:
         for task in filter(None, map(ts_task_lookup.get, self.all_queries)):
