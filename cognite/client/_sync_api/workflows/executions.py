@@ -1,6 +1,6 @@
 """
 ===============================================================================
-162dd73ca5991c5bbbffc4c1525093d9
+e8d92cf633adb7c40178fe5a5a0cab30
 This file is auto-generated from the Async API modules, - do not edit manually!
 ===============================================================================
 """
@@ -69,6 +69,7 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
         metadata: dict | None = None,
         client_credentials: ClientCredentials | None = None,
         nonce: str | None = None,
+        force_rerun: bool = False,
     ) -> WorkflowExecution:
         """
         `Run a workflow execution <https://api-docs.cognite.com/20230101/tag/Workflow-executions/operation/TriggerRunOfSpecificVersionOfWorkflow>`_.
@@ -80,6 +81,7 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
             metadata (dict | None): Application specific metadata. Keys have a maximum length of 32 characters, values a maximum of 255, and there can be a maximum of 10 key-value pairs.
             client_credentials (ClientCredentials | None): Specific credentials that should be used to trigger the workflow execution. When passed will take precedence over the current credentials.
             nonce (str | None): The nonce to use to bind the session. If not provided, a new session will be created using the given 'client_credentials'. If this is not given, the current credentials will be used.
+            force_rerun (bool): Data-aware manual runs only. When True, reprocess items that already completed with unchanged source data. This overwrites the existing processing-state row and sets it back to IN_PROGRESS. A classic version rejects the field. Defaults to False, which omits the field. Trigger runs ignore it.
 
         Tip:
             The workflow input can be available in the workflow tasks. For example, if you have a Task with
@@ -113,6 +115,10 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
 
                 >>> res = client.workflows.executions.run("foo", "1", input={"a": 1, "b": 2})
 
+            Reprocess unchanged completed items on a data-aware manual run:
+
+                >>> res = client.workflows.executions.run("foo", "1", force_rerun=True)
+
             Trigger a workflow execution using a specific set of client credentials (i.e. not your current credentials):
 
                 >>> import os
@@ -128,6 +134,7 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
                 metadata=metadata,
                 client_credentials=client_credentials,
                 nonce=nonce,
+                force_rerun=force_rerun,
             )
         )
 
