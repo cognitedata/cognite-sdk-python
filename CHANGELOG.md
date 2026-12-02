@@ -14,6 +14,20 @@ As of 2025-08-29, changes are grouped as follows
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 - 📦 Dependencies: Dependency updates and changes.
 
+## [8.27.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.26.0...v8.27.0) (2026-12-02)
+
+
+### Features
+
+* drop support for Python 3.10 ([#2947](https://github.com/cognitedata/cognite-sdk-python/issues/2947)) ([40509d0](https://github.com/cognitedata/cognite-sdk-python/commit/40509d0f49c64b75f51330abd4bb41383b78bec5))
+* **Function Schedules API:** delete multiple support ([#2949](https://github.com/cognitedata/cognite-sdk-python/issues/2949)) ([bdc0f08](https://github.com/cognitedata/cognite-sdk-python/commit/bdc0f0870b5ec397b1aab7565b3c19ca8337784c))
+* **transformations:** Promoted some transformations external data library methods from alpha to beta maturity ([#2934](https://github.com/cognitedata/cognite-sdk-python/issues/2934)) ([c5f6a7e](https://github.com/cognitedata/cognite-sdk-python/commit/c5f6a7e7256b829b536254b89757a5e288d833b6))
+
+
+### Bug Fixes
+
+* **datapoints:** don't silently truncate results when the read semaphore is saturated ([#2955](https://github.com/cognitedata/cognite-sdk-python/issues/2955)) ([52c07d6](https://github.com/cognitedata/cognite-sdk-python/commit/52c07d671bc2a96b773da14945b230d2de7b6da5))
+
 ## [8.26.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.25.0...v8.26.0) (2026-11-30)
 
 
