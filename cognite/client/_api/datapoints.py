@@ -279,6 +279,12 @@ class ChunkingDpsFetcher(DpsFetchStrategy):
             futures_dct: dict[Future, list[BaseDpsFetchSubtask]] = {}
             self._queue_new_subtasks(pool, futures_dct)
             self._fetch_until_complete(pool, futures_dct, ts_task_lookup)
+            if not all(task.is_done for task in ts_tasks_left):
+                # Should never happen, but we never want to silently return partial results:
+                raise RuntimeError(
+                    "Datapoints fetching stopped before all subtasks were completed. Please report this bug at "
+                    "https://github.com/cognitedata/cognite-sdk-python/issues"
+                )
 
         # Return only non-missing time series tasks in correct order given by `all_queries`:
         return filter(None, map(ts_task_lookup.get, self.all_queries))
@@ -369,9 +375,13 @@ class ChunkingDpsFetcher(DpsFetchStrategy):
         pool: ThreadPoolExecutor,
         futures_dct: dict[Future, list[BaseDpsFetchSubtask]],
     ) -> None:
-        while pool._work_queue.empty() and any(self.subtask_pools):
-            # While the number of unstarted tasks is 0 and we have unqueued subtasks in one of the pools,
-            # we keep combining subtasks into "chunked dps requests" to feed to the thread pool
+        # Note: The thread pool is shared with all other reads in the process, so its work queue may be non-empty
+        # because of others. We must therefore always keep at least one request of our own in flight (it will
+        # simply wait its turn in the pool), or else nothing would wake us up to schedule the remaining subtasks:
+        while any(self.subtask_pools) and (not futures_dct or pool._work_queue.empty()):
+            # While the number of unstarted tasks is 0 (or we have no requests in flight) and we have unqueued
+            # subtasks in one of the pools, we keep combining subtasks into "chunked dps requests" to feed to
+            # the thread pool
             payload, subtask_lst = self._combine_subtasks_into_new_request()
             future = pool.submit(self._request_datapoints, payload)
             futures_dct[future] = subtask_lst
