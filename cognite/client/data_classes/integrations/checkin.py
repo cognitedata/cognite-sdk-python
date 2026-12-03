@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Literal, TypeAlias
-
-from typing_extensions import Self
+from typing import Any, Literal, Self, TypeAlias
 
 from cognite.client.data_classes._base import CogniteResource
 from cognite.client.data_classes.integrations.integrations import ActiveConfigRevision, Extractor, Task
