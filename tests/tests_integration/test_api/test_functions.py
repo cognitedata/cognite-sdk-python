@@ -214,32 +214,16 @@ class TestFunctionSchedulesAPI:
             cognite_client.functions.schedules.retrieve(id=[123])
         assert cognite_client.functions.schedules.retrieve(id=123) is None
 
-    def test_create_with_nonce(self, cognite_client: CogniteClient) -> None:
+    def test_create_with_nonce(self, cognite_client: CogniteClient, a_function: Function) -> None:
         session = cognite_client.iam.sessions.create(session_type="ONESHOT_TOKEN_EXCHANGE")
-
-        def handle(
-            *,
-            client: CogniteClient | None = None,
-            data: dict[str, object] | None = None,
-            secrets: dict[str, str] | None = None,
-            function_call_info: dict[str, object] | None = None,
-        ) -> object:
-            print(f"Inputs: {data!r}")  # noqa
-            print(f"Call info: {function_call_info!r}")  # noqa
-            return data
-
-        created_fn = cognite_client.functions.create(
-            name="test_function_for_schedule_with_nonce",
-            function_handle=handle,  # type: ignore [arg-type]
-            description="print inputs & call info, return inputs",
-        )
         schedule = FunctionScheduleWrite(
             name="test_create_with_nonce",
             cron_expression="0 0 * * *",
-            function_id=created_fn.id,
+            function_id=a_function.id,
             data={"key": "value"},
             nonce=session.nonce,
         )
+        created = None
         try:
             created = cognite_client.functions.schedules.create(schedule)
 
@@ -249,4 +233,5 @@ class TestFunctionSchedulesAPI:
             assert created.as_write().dump() == expected
             assert created.session_id == session.id
         finally:
-            cognite_client.functions.delete(id=created_fn.id)
+            if created:
+                cognite_client.functions.schedules.delete(created.id)
