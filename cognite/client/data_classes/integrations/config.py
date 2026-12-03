@@ -18,11 +18,11 @@ class ConfigRevisionCore(WriteableCogniteResource["ConfigRevisionWrite"], ABC):
 
     Args:
         external_id (str): External id of the integration this config revision belongs to.
-        config (str | None): Contents of this configuration revision.
+        config (str): Contents of this configuration revision.
         description (str | None): Short description of this configuration revision.
     """
 
-    def __init__(self, external_id: str, config: str | None = None, description: str | None = None) -> None:
+    def __init__(self, external_id: str, config: str, description: str | None = None) -> None:
         self.external_id = external_id
         self.config = config
         self.description = description
@@ -33,7 +33,7 @@ class ConfigRevisionWrite(ConfigRevisionCore):
 
     Args:
         external_id (str): External id of the integration to create the config revision for.
-        config (str | None): Contents of this configuration revision.
+        config (str): Contents of this configuration revision.
         description (str | None): Short description of this configuration revision.
     """
 
@@ -41,7 +41,7 @@ class ConfigRevisionWrite(ConfigRevisionCore):
     def _load(cls, resource: dict[str, Any]) -> Self:
         return cls(
             external_id=resource["externalId"],
-            config=resource.get("config"),
+            config=resource["config"],
             description=resource.get("description"),
         )
 
@@ -55,9 +55,9 @@ class ConfigRevision(ConfigRevisionCore):
     Args:
         external_id (str): External id of the integration this config revision belongs to.
         revision (int): The revision number of this config revision.
+        config (str): Contents of this configuration revision.
         created_time (int): Time the config revision was created, in milliseconds since epoch.
         last_updated_time (int): Time the config revision was last updated, in milliseconds since epoch.
-        config (str | None): Contents of this configuration revision.
         description (str | None): Short description of this configuration revision.
     """
 
@@ -65,9 +65,9 @@ class ConfigRevision(ConfigRevisionCore):
         self,
         external_id: str,
         revision: int,
+        config: str,
         created_time: int,
         last_updated_time: int,
-        config: str | None = None,
         description: str | None = None,
     ) -> None:
         super().__init__(external_id=external_id, config=config, description=description)
@@ -82,7 +82,7 @@ class ConfigRevision(ConfigRevisionCore):
             revision=resource["revision"],
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
-            config=resource.get("config"),
+            config=resource["config"],
             description=resource.get("description"),
         )
 
