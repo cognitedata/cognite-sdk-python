@@ -3,19 +3,25 @@ from __future__ import annotations
 import math
 import re
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime, timezone
 from random import randint, random, shuffle
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 import cognite.client._api.datapoints as dps_api  # for mocking
 from cognite.client import CogniteClient
 from cognite.client._api.datapoints import _InsertDatapoint
+from cognite.client._proto.data_point_list_response_pb2 import DataPointListItem
+from cognite.client._proto.data_points_pb2 import NumericDatapoint, NumericDatapoints
 from cognite.client.data_classes import Datapoint, Datapoints, DatapointsList, LatestDatapointQuery
 from cognite.client.data_classes.data_modeling import NodeId
 from cognite.client.exceptions import CogniteAPIError, CogniteNotFoundError
 from cognite.client.utils import _json
+from cognite.client.utils._concurrency import ConcurrencySettings
 from cognite.client.utils._time import ZoneInfo, granularity_to_ms
 from tests.utils import jsgz_load, random_gamma_dist_integer
 
@@ -1053,3 +1059,64 @@ class TestRetrieveDataPointsInTz:
 
         with pytest.raises(ValueError, match=expected_error_message):
             cognite_client.time_series.data.retrieve_dataframe_in_tz(**args)
+
+
+class TestChunkingFetcherWithSharedThreadPool:
+    """Regression tests for GitHub issue #2954: The thread pool is shared by all reads in the process. When others
+    kept its work queue non-empty, the chunking fetcher scheduled nothing and silently returned truncated results."""
+
+    @staticmethod
+    def fake_request_datapoints(self, payload):
+        items = []
+        for item in payload["items"]:
+            # One datapoint every second. We store the next start timestamp in the cursor:
+            start = int(item.get("cursor") or item["start"])
+            timestamps = range(-(-start // 1000) * 1000, item["end"], 1000)
+            dps = [NumericDatapoint(timestamp=ts, value=ts) for ts in timestamps[: item["limit"]]]
+            cursor = str(timestamps[item["limit"]]) if len(timestamps) > item["limit"] else ""
+            items.append(
+                DataPointListItem(id=item["id"], numericDatapoints=NumericDatapoints(datapoints=dps), nextCursor=cursor)
+            )
+        return items
+
+    @pytest.fixture
+    def chunking_fetcher_only(self, cognite_client, monkeypatch):
+        dps_client = cognite_client.time_series.data
+        monkeypatch.setattr(dps_api.ChunkingDpsFetcher, "_request_datapoints", self.fake_request_datapoints)
+        # Lower the request limit, so that each time series needs several requests:
+        monkeypatch.setattr(dps_client, "_DPS_LIMIT_RAW", 4)
+        monkeypatch.setattr(dps_client.query_validator, "dps_limit_raw", 4)
+        # Ensure chunking mode by patching out eager (2 time series > 1 worker):
+        monkeypatch.setattr(dps_client._config, "max_workers", 1)
+        monkeypatch.setattr(dps_api.EagerDpsFetcher, "__init__", Mock(side_effect=AssertionError("eager mode used")))
+
+    @pytest.fixture
+    def saturated_pool(self, monkeypatch):
+        # Pretend other reads always keep the work queue of the shared pool non-empty:
+        with ThreadPoolExecutor(2) as real_pool:
+            pool = SimpleNamespace(submit=real_pool.submit, _work_queue=SimpleNamespace(empty=lambda: False))
+            monkeypatch.setattr(ConcurrencySettings, "get_executor", classmethod(lambda cls, max_workers: pool))
+            yield pool
+
+    @pytest.mark.usefixtures("chunking_fetcher_only")
+    def test_pool_used_by_others(self, cognite_client, saturated_pool):
+        res = cognite_client.time_series.data.retrieve(id=[1, 2], start=0, end=10_000, limit=None)
+
+        assert len(res) == 2
+        for dps in res:
+            assert dps.timestamp == list(range(0, 10_000, 1000))
+
+    @pytest.mark.usefixtures("chunking_fetcher_only")
+    @pytest.mark.parametrize(
+        "method",
+        [
+            "_queue_new_subtasks",  # subtasks are left in the pools
+            "_add_to_subtask_pools",  # subtasks are lost before reaching the pools
+        ],
+    )
+    def test_raises_rather_than_returning_partial_results(self, method, cognite_client, monkeypatch):
+        # Simulate a bug where the fetcher stops before all subtasks have been fetched:
+        monkeypatch.setattr(dps_api.ChunkingDpsFetcher, method, Mock())
+
+        with pytest.raises(RuntimeError, match="before all subtasks"):
+            cognite_client.time_series.data.retrieve(id=[1, 2], start=0, end=10_000, limit=None)

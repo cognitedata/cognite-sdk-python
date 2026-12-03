@@ -59,18 +59,9 @@ jobs:
           python_version: ${{ matrix.python-version }}
           extras: "-E all"
 
-      - name: Test full
-        env:
-          LOGIN_FLOW: client_credentials
-          COGNITE_CLIENT_SECRET: ${{ secrets.IDP_CLIENT_SECRET_CI }}
-          COGNITE_TOKEN_URL: https://login.microsoftonline.com/cognitepysdk.onmicrosoft.com/oauth2/v2.0/token
-          COGNITE_TOKEN_SCOPES: ${{ vars.CDF_BASE_URL_CI }}/.default
-          COGNITE_CLIENT_ID: ${{ vars.IDP_CLIENT_ID_CI }}
-          COGNITE_PROJECT: ${{ vars.CDF_PROJECT_CI }}
-          COGNITE_BASE_URL: ${{ vars.CDF_BASE_URL_CI }}
-          COGNITE_CLIENT_NAME: python-sdk-integration-tests
-        # Testpaths are defined in the pytest.ini file:
-        run: pytest --durations=10 --cov --cov-report term --cov-report xml:coverage.xml -n8 --dist loadscope --reruns 2 --maxfail 20
+      # Integration tests are not run on this (v7) branch. Testpaths (tests + docs) are defined in pytest.ini:
+      - name: Test unit
+        run: pytest --durations=10 --ignore=tests/tests_integration --cov --cov-report term --cov-report xml:coverage.xml -n8 --dist loadscope --maxfail 20
 
       - uses: codecov/codecov-action@57e3a136b779b570ffcdbf80b3bdc90e7fab3de2 # v6
         if: matrix.os == 'windows-latest' && matrix.python-version == '3.10'
