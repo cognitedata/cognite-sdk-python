@@ -13,6 +13,13 @@ As of 2025-08-29, changes are grouped as follows
 - 🐛 Bug Fixes: Bug fixes.
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 
+## [7.95.2](https://github.com/cognitedata/cognite-sdk-python/compare/cognite-sdk-python-v7.95.1...cognite-sdk-python-v7.95.2) (2026-12-03)
+
+
+### Bug Fixes
+
+* **datapoints:** don't silently truncate results when the read semaphore is saturated (DM-4431) ([#2956](https://github.com/cognitedata/cognite-sdk-python/issues/2956)) ([d4b3db5](https://github.com/cognitedata/cognite-sdk-python/commit/d4b3db548034f4009ea4056755e60d09a51ee3ae))
+
 ## [7.95.1](https://github.com/cognitedata/cognite-sdk-python/compare/cognite-sdk-python-v7.95.0...cognite-sdk-python-v7.95.1) (2026-11-11)
 
 
