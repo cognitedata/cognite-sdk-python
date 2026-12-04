@@ -182,20 +182,19 @@ class CogniteExtractorFileApply(_CogniteExtractorFileProperties, TypedNodeApply)
         self.extracted_data = extracted_data
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
-        data = super().dump()
+        data = super().dump(camel_case)
         properties = data["sources"][0]["properties"]
 
         # TODO: Remove attributes entirely in v8
-        system_managed_props = ("isUploaded", "uploadedTime") if camel_case else ("is_uploaded", "uploaded_time")
-        for prop in system_managed_props:
-            if properties.get(prop) is None:
-                properties.pop(prop)
-            else:
+        # Note: property keys inside 'sources' are always camelCase, regardless of 'camel_case'
+        for prop in ("isUploaded", "uploadedTime"):
+            if properties.pop(prop, None) is not None:
                 warnings.warn(
-                    f"The property '{prop}' is system-managed and cannot be modified (but the non-null value set will "
-                    "be included in the request). In next major version (v8), CogniteExtractorFileApply won't have "
+                    f"The property '{prop}' is system-managed and cannot be modified, so it is ignored and NOT "
+                    "included in the request. In next major version (v8), CogniteExtractorFileApply won't have "
                     "this property at all.",
                     UserWarning,
+                    stacklevel=2,
                 )
         return data
 
@@ -300,8 +299,6 @@ class CogniteExtractorFile(_CogniteExtractorFileProperties, TypedNode):
             assets=self.assets,  # type: ignore[arg-type]
             mime_type=self.mime_type,
             directory=self.directory,
-            is_uploaded=self.is_uploaded,
-            uploaded_time=self.uploaded_time,
             category=self.category,
             extracted_data=self.extracted_data,
             existing_version=self.version,

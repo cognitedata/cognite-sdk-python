@@ -390,19 +390,17 @@ class TestStandardRetrieveMultiple:
         assert res is None
 
     def test_multiple_ids_not_found(self, api_client_with_token, rsps):
-        rsps.add(
-            rsps.POST,
-            BASE_URL + URL_PATH + "/byids",
-            status=400,
-            json={"error": {"message": "Not Found", "missing": [{"id": 1}]}},
-        )
-        rsps.add(
-            rsps.POST,
-            BASE_URL + URL_PATH + "/byids",
-            status=400,
-            json={"error": {"message": "Not Found", "missing": [{"id": 2}]}},
-        )
-        # Second request may be skipped intentionally depending on which thread runs when:
+        # Each response is tied to its request body: the requests run in parallel, so which one reaches
+        # the server first is not deterministic and responses are otherwise handed out in arrival order.
+        for missing_id in (1, 2):
+            rsps.add(
+                rsps.POST,
+                BASE_URL + URL_PATH + "/byids",
+                status=400,
+                json={"error": {"message": "Not Found", "missing": [{"id": missing_id}]}},
+                match=[matchers.json_params_matcher({"items": [{"id": missing_id}]}, strict_match=False)],
+            )
+        # With fail_fast, the second request may be skipped depending on which thread runs when:
         rsps.assert_all_requests_are_fired = False
 
         with set_request_limit(api_client_with_token, 1):
@@ -413,8 +411,11 @@ class TestStandardRetrieveMultiple:
                     resource_path=URL_PATH,
                     identifiers=IdentifierSequence.of(1, 2),
                 )
-        assert {"id": 1} in e.value.not_found
-        assert {"id": 2} in e.value.not_found + e.value.skipped
+        # Whichever request fails first is not found; the other one is either also not found or skipped:
+        assert e.value.not_found
+        reported = [*e.value.not_found, *(e.value.skipped or [])]
+        assert {"id": 1} in reported
+        assert {"id": 2} in reported
 
     def test_cognite_client_is_set(self, cognite_client, api_client_with_token, mock_by_ids):
         res = api_client_with_token._retrieve_multiple(

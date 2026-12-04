@@ -1,9 +1,13 @@
+import warnings
 from datetime import datetime
 
 import pytest
 
 from cognite.client.data_classes.data_modeling.cdm.v1 import Cognite3DModelApply, CogniteSourceableNodeApply
-from cognite.client.data_classes.data_modeling.extractor_extensions.v1 import CogniteExtractorFileApply
+from cognite.client.data_classes.data_modeling.extractor_extensions.v1 import (
+    CogniteExtractorFile,
+    CogniteExtractorFileApply,
+)
 
 
 class TestSourceable:
@@ -87,34 +91,34 @@ class TestModel3D:
         assert dumped_and_loaded == my_model
 
 
-def test_extractor_file_apply_warns_on_system_managed_fields() -> None:
+@pytest.mark.parametrize("camel_case", [True, False])
+def test_extractor_file_apply_strips_system_managed_fields(camel_case: bool) -> None:
     file_apply = CogniteExtractorFileApply(
         space="sp_data_space",
         external_id="my_file",
         is_uploaded=True,
         uploaded_time=datetime.now(),
     )
-    with pytest.warns(UserWarning, match="system-managed and cannot be modified"):
-        dumped = file_apply.dump()
+    with pytest.warns(UserWarning, match="system-managed and cannot be modified") as record:
+        dumped = file_apply.dump(camel_case)
 
-    sources = dumped["sources"]
-    assert len(sources) == 1
-    properties = sources[0]["properties"]
-    assert properties["isUploaded"] is True
-    assert isinstance(properties["uploadedTime"], str)
+    assert len(record) == 2
+    properties = dumped["sources"][0]["properties"]
+    assert not {"isUploaded", "uploadedTime"} & set(properties)
 
 
-def test_extractor_file_apply_skips_nulls() -> None:
-    file_apply = CogniteExtractorFileApply(
+def test_extractor_file_apply_no_warning_when_unset_or_after_as_write() -> None:
+    file_read = CogniteExtractorFile(
         space="sp_data_space",
         external_id="my_file",
-        is_uploaded=None,
-        uploaded_time=None,
+        version=1,
+        last_updated_time=0,
+        created_time=0,
+        is_uploaded=True,
+        uploaded_time=datetime.now(),
     )
-    dumped = file_apply.dump()
-
-    sources = dumped["sources"]
-    assert len(sources) == 1
-    properties = sources[0]["properties"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        properties = file_read.as_write().dump()["sources"][0]["properties"]
     assert "isUploaded" not in properties
     assert "uploadedTime" not in properties
