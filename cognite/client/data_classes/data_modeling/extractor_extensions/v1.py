@@ -188,14 +188,13 @@ class CogniteExtractorFileApply(_CogniteExtractorFileProperties, TypedNodeApply)
         # TODO: Remove attributes entirely in v8
         # Note: property keys inside 'sources' are always camelCase, regardless of 'camel_case'
         for prop in ("isUploaded", "uploadedTime"):
-            if properties.get(prop) is None:
-                properties.pop(prop)
-            else:
+            if properties.pop(prop, None) is not None:
                 warnings.warn(
-                    f"The property '{prop}' is system-managed and cannot be modified (but the non-null value set will "
-                    "be included in the request). In next major version (v8), CogniteExtractorFileApply won't have "
+                    f"The property '{prop}' is system-managed and cannot be modified, so it is ignored and NOT "
+                    "included in the request. In next major version (v8), CogniteExtractorFileApply won't have "
                     "this property at all.",
                     UserWarning,
+                    stacklevel=2,
                 )
         return data
 
