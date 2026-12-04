@@ -206,7 +206,7 @@ class AITimeSeriesAPI(APIClient):
 
         Args:
             df (pd.DataFrame): The history, one numeric column per time series, named by its label, with an evenly
-                spaced DatetimeIndex of 2 to 8192 timestamps. A timezone-naive index is taken to be in UTC.
+                spaced, timezone-aware DatetimeIndex of 2 to 8192 timestamps.
             cohort (str | Mapping[str, str] | None): A cohort for every column, or a mapping from column name to
                 cohort. Columns not in the mapping are forecast independently.
             missing (pd.DataFrame | None): Booleans with the same index and columns as `df`, True for each datapoint
@@ -219,16 +219,15 @@ class AITimeSeriesAPI(APIClient):
                 median in one column for every column of `df`, or every quantile level with `include_all_quantiles`.
 
         Raises:
-            ValueError: If the index isn't a DatetimeIndex, a column name isn't a string, a column is repeated or not
-                numeric, a value is infinite,
-                the cohort mapping names a column that isn't in the DataFrame, or `missing` isn't booleans with the same
-                index and columns as `df`. Also for the reasons `forecast` raises.
+            ValueError: If the index isn't a timezone-aware DatetimeIndex, a column name isn't a string, a column is
+                repeated or not numeric, a value is infinite, the cohort mapping names a column that isn't in the
+                DataFrame, or `missing` isn't booleans with the same index and columns as `df`. Also for the reasons `forecast` raises.
 
         Examples:
 
             Forecast two compressor pressures jointly and a temperature independently, and get the median forecast
             of one of them. The result holds only the forecast, the points after the last timestamp of `df`. To get the
-            history followed by the forecast, concatenate them, with the history made timezone-aware like the forecast:
+            history followed by the forecast, concatenate them:
 
                 >>> import pandas as pd
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
@@ -240,7 +239,7 @@ class AITimeSeriesAPI(APIClient):
                 ...         "23-PT-1201": [39.8, 40.1, 40.0],
                 ...         "24-TT-3001": [31.0, 31.2, 30.9],
                 ...     },
-                ...     index=pd.date_range("2026-10-01", periods=3, freq="1min"),
+                ...     index=pd.date_range("2026-10-01", periods=3, freq="1min", tz="UTC"),
                 ... )
                 >>> forecast = client.ai.time_series.forecast_dataframe(
                 ...     df,
@@ -250,8 +249,7 @@ class AITimeSeriesAPI(APIClient):
                 ...     },
                 ... )
                 >>> median = forecast["23-PT-1101"]
-                >>> history = df.tz_localize("UTC")
-                >>> history_and_forecast = pd.concat([history, forecast])  # doctest: +SKIP
+                >>> history_and_forecast = pd.concat([df, forecast])  # doctest: +SKIP
         """
         res = await self.forecast(_dataframe_to_input(df, cohort, missing))
         return res.to_pandas(include_all_quantiles=include_all_quantiles)
@@ -275,7 +273,7 @@ class AITimeSeriesAPI(APIClient):
 
         Args:
             df (pd.DataFrame): The time series, one numeric column per time series, named by its label, with an
-                evenly spaced DatetimeIndex of 2 to 8192 timestamps. A timezone-naive index is taken to be in UTC.
+                evenly spaced, timezone-aware DatetimeIndex of 2 to 8192 timestamps.
             cohort (str | Mapping[str, str] | None): A cohort for every column, or a mapping from column name to
                 cohort. Columns not in the mapping are imputed independently.
             missing (pd.DataFrame | None): Booleans with the same index and columns as `df`, True for each datapoint
@@ -289,10 +287,9 @@ class AITimeSeriesAPI(APIClient):
                 `df`, or every quantile level with `include_all_quantiles`.
 
         Raises:
-            ValueError: If the index isn't a DatetimeIndex, a column name isn't a string, a column is repeated or not
-                numeric, a value is infinite,
-                the cohort mapping names a column that isn't in the DataFrame, or `missing` isn't booleans with the same
-                index and columns as `df`. Also for the reasons `impute` raises.
+            ValueError: If the index isn't a timezone-aware DatetimeIndex, a column name isn't a string, a column is
+                repeated or not numeric, a value is infinite, the cohort mapping names a column that isn't in the
+                DataFrame, or `missing` isn't booleans with the same index and columns as `df`. Also for the reasons `impute` raises.
 
         Examples:
 
@@ -305,10 +302,10 @@ class AITimeSeriesAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> df = pd.DataFrame(
                 ...     {"21-PT-1019": [42.1, np.nan, 42.9]},
-                ...     index=pd.date_range("2026-10-01", periods=3, freq="1min"),
+                ...     index=pd.date_range("2026-10-01", periods=3, freq="1min", tz="UTC"),
                 ... )
                 >>> imputed = client.ai.time_series.impute_dataframe(df, missing=df.isna())
-                >>> filled = df.tz_localize("UTC").fillna(imputed)  # doctest: +SKIP
+                >>> filled = df.fillna(imputed)  # doctest: +SKIP
         """
         res = await self.impute(_dataframe_to_input(df, cohort, missing))
         return res.to_pandas(include_all_quantiles=include_all_quantiles)
@@ -354,6 +351,11 @@ def _dataframe_to_input(
 
     if not isinstance(df.index, pd.DatetimeIndex):
         raise ValueError(f"DataFrame index must be `pd.DatetimeIndex`, got: {type(df.index)}")
+    if df.index.tz is None:
+        raise ValueError(
+            "DataFrame index must be timezone-aware, as a timezone-naive index is ambiguous. "
+            'Use for example `df.tz_localize("UTC")`.'
+        )
 
     if df.columns.has_duplicates:
         raise ValueError(f"DataFrame columns must be unique. Duplicated cols: {find_duplicates(df.columns)}.")

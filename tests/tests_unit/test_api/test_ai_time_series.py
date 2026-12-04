@@ -279,7 +279,7 @@ class TestBetaApi:
 @pytest.mark.dsl
 class TestDataFrames:
     @staticmethod
-    def frame(columns: dict[Any, list[float]], tz: str | None = None) -> Any:
+    def frame(columns: dict[Any, list[float]], tz: str | None = "UTC") -> Any:
         pd = local_import("pandas")
         return pd.DataFrame(columns, index=pd.date_range("2026-10-01", periods=3, freq="1min", tz=tz))
 
@@ -363,7 +363,7 @@ class TestDataFrames:
         assert sent[1] == {"timestamp": 1790812860000, "value": None, "missing": True}
         assert imputed.index.tolist() == [pd.Timestamp("2026-10-01 00:01:00", tz="UTC")]
         assert list(imputed.columns) == ["21-PT-1019"]
-        assert df.tz_localize("UTC").fillna(imputed)["21-PT-1019"].tolist() == [42.1, 1.0, 42.9]
+        assert df.fillna(imputed)["21-PT-1019"].tolist() == [42.1, 1.0, 42.9]
 
     def test_impute_dataframe_sends_unmarked_nans_as_gaps_and_marked_values_as_missing(
         self, cognite_client: CogniteClient, mock_impute: HTTPXMock
@@ -400,6 +400,7 @@ class TestDataFrames:
             (["a", "a"], None, None, r"columns must be unique\. Duplicated cols: \{'a'\}"),
             (["a", "b"], None, {"c": "train"}, r"cohort mapping names columns that aren't in the DataFrame: \['c'\]"),
             (["a", "b"], "range", None, "index must be `pd.DatetimeIndex`, got: <class '.*RangeIndex'>"),
+            (["a", "b"], "naive", None, "index must be timezone-aware"),
         ],
     )
     def test_invalid_input_is_rejected(
@@ -408,6 +409,8 @@ class TestDataFrames:
         pd = local_import("pandas")
         df = pd.DataFrame([[1.0, 2.0]] * 3, columns=columns)
         if index is None:
+            df.index = pd.date_range("2026-10-01", periods=3, freq="1min", tz="UTC")
+        elif index == "naive":
             df.index = pd.date_range("2026-10-01", periods=3, freq="1min")
         with pytest.raises(ValueError, match=match):
             cognite_client.ai.time_series.forecast_dataframe(df, cohort=cohort)

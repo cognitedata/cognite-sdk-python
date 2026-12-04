@@ -93,7 +93,7 @@ def frame(missing: Collection[int] = ()) -> pd.DataFrame:
     for label, phase in [("a", 0.0), ("b", 1.0)]:
         series = signal(label, phase=phase, missing=missing if label == "a" else ())
         columns[label] = [None if dp.missing else dp.value for dp in series.datapoints]
-    return pd.DataFrame(columns, index=pd.date_range("2026-10-01", periods=200, freq="1min"))
+    return pd.DataFrame(columns, index=pd.date_range("2026-10-01", periods=200, freq="1min", tz="UTC"))
 
 
 @pytest.mark.dsl
@@ -107,7 +107,7 @@ class TestDataFrames:
         assert 0.5 in levels and len(levels) > 1
         assert list(out["b"].columns) == levels
         assert len(out) == FORECAST_LENGTH
-        assert out.index[0] == df.index[-1].tz_localize("UTC") + (df.index[1] - df.index[0])
+        assert out.index[0] == df.index[-1] + (df.index[1] - df.index[0])
 
     def test_impute_dataframe_fills_the_gaps(self, cognite_client: CogniteClient) -> None:
         missing = [100, 101, 150]
@@ -115,6 +115,6 @@ class TestDataFrames:
 
         imputed = cognite_client.ai.time_series.impute_dataframe(df, missing=df.isna())
 
-        assert imputed.index.tolist() == df.index[missing].tz_localize("UTC").tolist()
-        filled = df.tz_localize("UTC").fillna(imputed)
+        assert imputed.index.tolist() == df.index[missing].tolist()
+        filled = df.fillna(imputed)
         assert not filled.isna().any().any()
