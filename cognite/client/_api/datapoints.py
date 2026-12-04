@@ -2062,9 +2062,14 @@ class DatapointsAPI(APIClient):
     async def insert_dataframe(self, df: pd.DataFrame, dropna: bool = True) -> None:
         """Insert a dataframe containing datapoints to one or more time series.
 
-        The index of the dataframe must contain the timestamps (pd.DatetimeIndex). The column identifiers
+        The index of the dataframe must contain the timestamps (pd.DatetimeIndex), and should be timezone-aware. The column identifiers
         must contain the IDs (``int``), external IDs (``str``) or instance IDs (``NodeId`` or 2-tuple (space, ext. ID))
         of the already existing time series to which the datapoints from that particular column will be written.
+
+        .. deprecated:: 8.28.0
+            A naive index is currently interpreted as UTC, but this is deprecated: in the next major version, a
+            timezone-naive index will raise an error. To future-proof your code, use ``df.tz_localize('UTC')``
+            (assuming the timestamps are in UTC).
 
         Note:
             The column identifiers must be unique.
@@ -2094,13 +2099,21 @@ class DatapointsAPI(APIClient):
                 ...         "foo": np.random.normal(0, 1, 100),
                 ...         node_id: np.random.normal(0, 1, 100),
                 ...     },
-                ...     index=pd.date_range(start="2018-01-01", periods=100, freq="1d"),
+                ...     index=pd.date_range(start="2018-01-01", periods=100, freq="1d", tz="UTC"),
                 ... )
                 >>> client.time_series.data.insert_dataframe(df)
         """
         np, pd = local_import("numpy", "pandas")
         if not isinstance(df.index, pd.DatetimeIndex):
             raise ValueError(f"DataFrame index must be `pd.DatetimeIndex`, got: {type(df.index)}")
+        if df.index.tz is None:
+            warnings.warn(
+                "Inserting a DataFrame with a timezone-naive index is deprecated: it is currently interpreted as UTC, "
+                "but in the next major version a timezone-aware index will be required. Make the index timezone-aware, "
+                "e.g. with `df.tz_localize('UTC')`.",
+                FutureWarning,
+                stacklevel=2,
+            )
         if df.columns.has_duplicates:
             raise ValueError(f"DataFrame columns must be unique. Duplicated cols: {find_duplicates(df.columns)}.")
         if np.isinf(df.select_dtypes(include="number")).any(axis=None):

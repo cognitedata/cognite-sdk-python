@@ -1801,9 +1801,14 @@ class SyncDatapointsAPI(SyncAPIClient):
         """
         Insert a dataframe containing datapoints to one or more time series.
 
-        The index of the dataframe must contain the timestamps (pd.DatetimeIndex). The column identifiers
+        The index of the dataframe must contain the timestamps (pd.DatetimeIndex), and should be timezone-aware. The column identifiers
         must contain the IDs (``int``), external IDs (``str``) or instance IDs (``NodeId`` or 2-tuple (space, ext. ID))
         of the already existing time series to which the datapoints from that particular column will be written.
+
+        .. deprecated:: 8.28.0
+            A naive index is currently interpreted as UTC, but this is deprecated: in the next major version, a
+            timezone-naive index will raise an error. To future-proof your code, use ``df.tz_localize('UTC')``
+            (assuming the timestamps are in UTC).
 
         Note:
             The column identifiers must be unique.
@@ -1833,7 +1838,7 @@ class SyncDatapointsAPI(SyncAPIClient):
                 ...         "foo": np.random.normal(0, 1, 100),
                 ...         node_id: np.random.normal(0, 1, 100),
                 ...     },
-                ...     index=pd.date_range(start="2018-01-01", periods=100, freq="1d"),
+                ...     index=pd.date_range(start="2018-01-01", periods=100, freq="1d", tz="UTC"),
                 ... )
                 >>> client.time_series.data.insert_dataframe(df)
         """
