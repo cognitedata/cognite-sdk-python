@@ -1,9 +1,13 @@
+import warnings
 from datetime import datetime
 
 import pytest
 
 from cognite.client.data_classes.data_modeling.cdm.v1 import Cognite3DModelApply, CogniteSourceableNodeApply
-from cognite.client.data_classes.data_modeling.extractor_extensions.v1 import CogniteExtractorFileApply
+from cognite.client.data_classes.data_modeling.extractor_extensions.v1 import (
+    CogniteExtractorFile,
+    CogniteExtractorFileApply,
+)
 
 
 class TestSourceable:
@@ -116,5 +120,22 @@ def test_extractor_file_apply_skips_nulls() -> None:
     sources = dumped["sources"]
     assert len(sources) == 1
     properties = sources[0]["properties"]
+    assert "isUploaded" not in properties
+    assert "uploadedTime" not in properties
+
+
+def test_extractor_file_apply_no_warning_when_unset_or_after_as_write() -> None:
+    file_read = CogniteExtractorFile(
+        space="sp_data_space",
+        external_id="my_file",
+        version=1,
+        last_updated_time=0,
+        created_time=0,
+        is_uploaded=True,
+        uploaded_time=datetime.now(),
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        properties = file_read.as_write().dump()["sources"][0]["properties"]
     assert "isUploaded" not in properties
     assert "uploadedTime" not in properties

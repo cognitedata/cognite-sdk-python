@@ -300,8 +300,6 @@ class CogniteExtractorFile(_CogniteExtractorFileProperties, TypedNode):
             assets=self.assets,  # type: ignore[arg-type]
             mime_type=self.mime_type,
             directory=self.directory,
-            is_uploaded=self.is_uploaded,
-            uploaded_time=self.uploaded_time,
             category=self.category,
             extracted_data=self.extracted_data,
             existing_version=self.version,
