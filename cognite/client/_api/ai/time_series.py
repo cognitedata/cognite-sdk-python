@@ -227,7 +227,8 @@ class AITimeSeriesAPI(APIClient):
         Examples:
 
             Forecast two compressor pressures jointly and a temperature independently, and get the median forecast
-            of one of them. The result holds only the forecast, so concatenate it with the history to extend it:
+            of one of them. The result holds only the forecast, the points after the last timestamp of `df`. To get the
+            history followed by the forecast, concatenate them, with the history made timezone-aware like the forecast:
 
                 >>> import pandas as pd
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
@@ -249,7 +250,8 @@ class AITimeSeriesAPI(APIClient):
                 ...     },
                 ... )
                 >>> median = forecast["23-PT-1101"]
-                >>> extended = pd.concat([df.tz_localize("UTC"), forecast])  # doctest: +SKIP
+                >>> history = df.tz_localize("UTC")
+                >>> history_and_forecast = pd.concat([history, forecast])  # doctest: +SKIP
         """
         res = await self.forecast(_dataframe_to_input(df, cohort, missing))
         return res.to_pandas(include_all_quantiles=include_all_quantiles)

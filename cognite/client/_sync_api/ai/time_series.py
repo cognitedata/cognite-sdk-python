@@ -208,7 +208,8 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
         Examples:
 
             Forecast two compressor pressures jointly and a temperature independently, and get the median forecast
-            of one of them. The result holds only the forecast, so concatenate it with the history to extend it:
+            of one of them. The result holds only the forecast, the points after the last timestamp of `df`. To get the
+            history followed by the forecast, concatenate them, with the history made timezone-aware like the forecast:
 
                 >>> import pandas as pd
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
@@ -230,7 +231,8 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
                 ...     },
                 ... )
                 >>> median = forecast["23-PT-1101"]
-                >>> extended = pd.concat([df.tz_localize("UTC"), forecast])  # doctest: +SKIP
+                >>> history = df.tz_localize("UTC")
+                >>> history_and_forecast = pd.concat([history, forecast])  # doctest: +SKIP
         """
         return run_sync(
             self.__async_client.ai.time_series.forecast_dataframe(
