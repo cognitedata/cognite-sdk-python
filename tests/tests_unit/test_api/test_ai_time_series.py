@@ -361,9 +361,9 @@ class TestDataFrames:
 
         sent = jsgz_load(mock_impute.get_requests()[0].content)["items"][0]["datapoints"]
         assert sent[1] == {"timestamp": 1790812860000, "value": None, "missing": True}
-        assert imputed.index.tolist() == [pd.Timestamp("2026-10-01 00:01:00")]
+        assert imputed.index.tolist() == [pd.Timestamp("2026-10-01 00:01:00", tz="UTC")]
         assert list(imputed.columns) == ["21-PT-1019"]
-        assert df.fillna(imputed)["21-PT-1019"].tolist() == [42.1, 1.0, 42.9]
+        assert df.tz_localize("UTC").fillna(imputed)["21-PT-1019"].tolist() == [42.1, 1.0, 42.9]
 
     def test_impute_dataframe_sends_unmarked_nans_as_gaps_and_marked_values_as_missing(
         self, cognite_client: CogniteClient, mock_impute: HTTPXMock
@@ -385,16 +385,14 @@ class TestDataFrames:
         ):
             cognite_client.ai.time_series.forecast_dataframe(self.frame({1: [1.0] * 3, 2: [2.0] * 3}))
 
-    def test_timezone_aware_index_is_sent_and_returned_in_utc(
-        self, cognite_client: CogniteClient, mock_impute: HTTPXMock
-    ) -> None:
+    def test_index_is_sent_and_returned_as_utc(self, cognite_client: CogniteClient, mock_impute: HTTPXMock) -> None:
         df = self.frame({"a": [1.0, math.nan, 3.0]}, tz="Europe/Oslo")
 
         imputed = cognite_client.ai.time_series.impute_dataframe(df, missing=df.isna())
 
         sent = jsgz_load(mock_impute.get_requests()[0].content)["items"][0]["datapoints"]
         assert sent[1]["timestamp"] == int(df.index[1].timestamp() * 1000)
-        assert imputed.index.tolist() == [df.index[1].tz_convert("UTC").tz_localize(None)]
+        assert imputed.index.tolist() == [df.index[1].tz_convert("UTC")]
 
     @pytest.mark.parametrize(
         "columns, index, cohort, match",

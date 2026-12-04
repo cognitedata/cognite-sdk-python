@@ -196,7 +196,7 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
                 `(column, quantile level)` columns.
 
         Returns:
-            pd.DataFrame: The forecast, like `to_pandas` of the result: a timezone-naive DatetimeIndex in UTC, and the
+            pd.DataFrame: The forecast, like `to_pandas` of the result: a UTC timezone-aware DatetimeIndex, and the
                 median in one column for every column of `df`, or every quantile level with `include_all_quantiles`.
 
         Raises:
@@ -267,7 +267,7 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
 
         Returns:
             pd.DataFrame: The predictions, like `to_pandas` of the result: one row per timestamp marked missing in
-                any column, a timezone-naive DatetimeIndex in UTC, and the median in one column for every column of
+                any column, a UTC timezone-aware DatetimeIndex, and the median in one column for every column of
                 `df`, or every quantile level with `include_all_quantiles`.
 
         Raises:
@@ -290,7 +290,7 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
                 ...     index=pd.date_range("2026-10-01", periods=3, freq="1min"),
                 ... )
                 >>> imputed = client.ai.time_series.impute_dataframe(df, missing=df.isna())
-                >>> filled = df.fillna(imputed)  # doctest: +SKIP
+                >>> filled = df.tz_localize("UTC").fillna(imputed)  # doctest: +SKIP
         """
         return run_sync(
             self.__async_client.ai.time_series.impute_dataframe(
