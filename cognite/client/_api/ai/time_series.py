@@ -348,20 +348,27 @@ def _dataframe_to_input(
     df: pd.DataFrame, cohort: str | Mapping[str, str] | None, missing: pd.DataFrame | None = None
 ) -> list[ForecastInputTimeSeries]:
     np, pd = local_import("numpy", "pandas")
+
     if not isinstance(df.index, pd.DatetimeIndex):
         raise ValueError(f"DataFrame index must be `pd.DatetimeIndex`, got: {type(df.index)}")
+
     if df.columns.has_duplicates:
         raise ValueError(f"DataFrame columns must be unique. Duplicated cols: {find_duplicates(df.columns)}.")
+
     if non_string := [col for col in df.columns if not isinstance(col, str)]:
         raise ValueError(f"DataFrame column names must be strings, the labels of the time series. Not: {non_string}.")
+
     if non_numeric := [
         col for col in df.columns if not pd.api.types.is_numeric_dtype(df[col]) or pd.api.types.is_bool_dtype(df[col])
     ]:
         raise ValueError(f"DataFrame columns must be numeric. Non-numeric cols: {non_numeric}.")
+
     if np.isinf(df.select_dtypes(include="number")).any(axis=None):
         raise ValueError("DataFrame contains one or more (+/-) Infinity.")
+
     if isinstance(cohort, Mapping) and (unknown := [col for col in cohort if col not in df.columns]):
         raise ValueError(f"The cohort mapping names columns that aren't in the DataFrame: {unknown}.")
+
     if missing is None:
         missing = pd.DataFrame(False, index=df.index, columns=df.columns)
     elif not (
@@ -372,6 +379,7 @@ def _dataframe_to_input(
         raise ValueError("missing must be booleans with the same index and columns as the DataFrame.")
 
     idx = df.index.to_numpy("datetime64[ms]").astype(np.int64).tolist()
+
     series = []
     for column, col in df.items():
         values = [None if isna else float(value) for value, isna in zip(col.tolist(), col.isna().tolist())]
