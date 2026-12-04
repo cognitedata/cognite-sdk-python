@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import TYPE_CHECKING, Any
 
@@ -323,7 +323,7 @@ class QuantileDatapoint(CogniteResource):
 
 def _points_to_pandas(points: Sequence[QuantileDatapoint], quantile_levels: Sequence[float] | None) -> pd.DataFrame:
     pd = local_import("pandas")
-    index = to_pandas_datetime_index([p.timestamp for p in points], timezone=timezone.utc)
+    index = to_pandas_datetime_index([p.timestamp for p in points], timezone=UTC)
     df = pd.DataFrame([p.quantiles for p in points], index=index)
     return df if not quantile_levels else df.reindex(columns=list(quantile_levels))
 
@@ -334,14 +334,14 @@ _MEDIAN = 0.5
 
 def _median_to_pandas(label: str, points: Sequence[QuantileDatapoint]) -> pd.DataFrame:
     pd = local_import("pandas")
-    index = to_pandas_datetime_index([p.timestamp for p in points], timezone=timezone.utc)
+    index = to_pandas_datetime_index([p.timestamp for p in points], timezone=UTC)
     return pd.DataFrame({label: [p.quantiles[_MEDIAN] for p in points]}, index=index)
 
 
 def _concat_columns(frames: dict[str, pd.DataFrame] | list[pd.DataFrame]) -> pd.DataFrame:
     pd = local_import("pandas")
     if not frames:
-        return pd.DataFrame(index=to_pandas_datetime_index([], timezone=timezone.utc))
+        return pd.DataFrame(index=to_pandas_datetime_index([], timezone=UTC))
     return pd.concat(frames, axis=1)
 
 
