@@ -182,12 +182,12 @@ class CogniteExtractorFileApply(_CogniteExtractorFileProperties, TypedNodeApply)
         self.extracted_data = extracted_data
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
-        data = super().dump()
+        data = super().dump(camel_case)
         properties = data["sources"][0]["properties"]
 
         # TODO: Remove attributes entirely in v8
-        system_managed_props = ("isUploaded", "uploadedTime") if camel_case else ("is_uploaded", "uploaded_time")
-        for prop in system_managed_props:
+        # Note: property keys inside 'sources' are always camelCase, regardless of 'camel_case'
+        for prop in ("isUploaded", "uploadedTime"):
             if properties.get(prop) is None:
                 properties.pop(prop)
             else:

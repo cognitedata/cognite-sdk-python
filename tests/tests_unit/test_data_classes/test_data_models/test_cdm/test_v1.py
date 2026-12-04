@@ -139,3 +139,9 @@ def test_extractor_file_apply_no_warning_when_unset_or_after_as_write() -> None:
         properties = file_read.as_write().dump()["sources"][0]["properties"]
     assert "isUploaded" not in properties
     assert "uploadedTime" not in properties
+
+
+def test_extractor_file_apply_dump_snake_case_does_not_raise() -> None:
+    file_apply = CogniteExtractorFileApply(space="sp_data_space", external_id="my_file")
+    dumped = file_apply.dump(camel_case=False)
+    assert "isUploaded" not in dumped["sources"][0]["properties"]
