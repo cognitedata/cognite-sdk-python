@@ -7,6 +7,7 @@ import itertools
 import math
 import re
 import unittest
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -1373,13 +1374,26 @@ class TestPandasIntegration:
         assert latest_list.to_pandas().empty
 
     @pytest.mark.allow_no_semaphore
+    @pytest.mark.parametrize("tz, expect_warning", [(None, True), ("UTC", False), ("Europe/Oslo", False)])
+    def test_insert_dataframe_warns_on_naive_index(
+        self, cognite_client: CogniteClient, mock_post_datapoints: HTTPXMock, tz: str | None, expect_warning: bool
+    ) -> None:
+        import pandas as pd
+
+        df = pd.DataFrame({123: [1.0, 2.0]}, index=pd.date_range("2020-01-01", periods=2, freq="1D", tz=tz))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            cognite_client.time_series.data.insert_dataframe(df)
+        assert any("timezone-naive index" in str(w.message) for w in caught) is expect_warning
+
+    @pytest.mark.allow_no_semaphore
     def test_insert_dataframe_id_and_xid(self, cognite_client: CogniteClient, mock_post_datapoints: HTTPXMock) -> None:
         import pandas as pd
 
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
         df = pd.DataFrame(
             {123: [1, 2, 3, 4], "foo": [5.0, 6.0, 7.0, 8.0]},
-            index=pd.to_datetime(timestamps, unit="ms"),
+            index=pd.to_datetime(timestamps, unit="ms", utc=True),
         )
         res = cognite_client.time_series.data.insert_dataframe(df)
         assert res is None
@@ -1409,7 +1423,7 @@ class TestPandasIntegration:
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
         df = pd.DataFrame(
             {instance_ids[0]: [1, 2, 3, 4], instance_ids[1]: [5.0, 6.0, 7.0, 8.0]},
-            index=pd.to_datetime(timestamps, unit="ms"),
+            index=pd.to_datetime(timestamps, unit="ms", utc=True),
         )
         res = cognite_client.time_series.data.insert_dataframe(df)
         assert res is None
@@ -1435,7 +1449,7 @@ class TestPandasIntegration:
         import pandas as pd
 
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
-        index = pd.to_datetime(timestamps, unit="ms")
+        index = pd.to_datetime(timestamps, unit="ms", utc=True)
         df = pd.DataFrame(
             {
                 123: [1, 2, 3, 4],
@@ -1476,7 +1490,7 @@ class TestPandasIntegration:
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
         df = pd.DataFrame(
             {"123": [1, 2, None, 4], "456": [5.0, 6.0, 7.0, 8.0]},
-            index=pd.to_datetime(timestamps, unit="ms"),
+            index=pd.to_datetime(timestamps, unit="ms", utc=True),
         )
         with pytest.raises(ValueError, match="contains one or more NaNs"):
             cognite_client.time_series.data.insert_dataframe(df, dropna=False)
@@ -1488,7 +1502,7 @@ class TestPandasIntegration:
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
         df = pd.DataFrame(
             {123: [1, 2, None, 4], 456: [5.0, 6.0, 7.0, 8.0]},
-            index=pd.to_datetime(timestamps, unit="ms"),
+            index=pd.to_datetime(timestamps, unit="ms", utc=True),
         )
         res = cognite_client.time_series.data.insert_dataframe(df, dropna=True)
         assert res is None
@@ -1513,7 +1527,7 @@ class TestPandasIntegration:
         import pandas as pd
 
         timestamps = [1500000000000]
-        df = pd.DataFrame({"a": [1.0], "b": [2.0]}, index=pd.to_datetime(timestamps, unit="ms"))
+        df = pd.DataFrame({"a": [1.0], "b": [2.0]}, index=pd.to_datetime(timestamps, unit="ms", utc=True))
         res = cognite_client.time_series.data.insert_dataframe(df)
         assert res is None
 
@@ -1523,7 +1537,7 @@ class TestPandasIntegration:
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
         df = pd.DataFrame(
             {"123": [1, 2, math.inf, 4], "456": [5.0, 6.0, 7.0, 8.0], "xyz": ["a", "b", "c", "d"]},
-            index=pd.to_datetime(timestamps, unit="ms"),
+            index=pd.to_datetime(timestamps, unit="ms", utc=True),
         )
         with pytest.raises(ValueError, match=re.escape("contains one or more (+/-) Infinity")):
             cognite_client.time_series.data.insert_dataframe(df)
@@ -1537,7 +1551,7 @@ class TestPandasIntegration:
         timestamps = [1500000000000, 1510000000000, 1520000000000, 1530000000000]
         df = pd.DataFrame(
             {"123": ["a", "b", "c", "d"], "456": [5.0, 6.0, 7.0, 8.0]},
-            index=pd.to_datetime(timestamps, unit="ms"),
+            index=pd.to_datetime(timestamps, unit="ms", utc=True),
         )
         cognite_client.time_series.data.insert_dataframe(df)
 
