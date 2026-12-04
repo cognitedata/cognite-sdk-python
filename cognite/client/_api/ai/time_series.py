@@ -389,16 +389,15 @@ def _dataframe_to_input(
     cohort: str | Mapping[str, str] | None,
     missing: pd.DataFrame | None = None,
 ) -> list[ForecastInputTimeSeries]:
-    _, pd = local_import("numpy", "pandas")
     _validate_forecast_df(df, cohort, missing)
 
     timestamps_ms = df.index.as_unit("ms").asi8.tolist()
     series = []
     for name, col in df.items():
-        is_missing = missing[name] if missing is not None else repeat(False)
+        is_missing = missing[name].tolist() if missing is not None else repeat(False)
         datapoints = [
-            ForecastInputDatapoint(ts, None if pd.isna(val) else float(val), miss)
-            for ts, val, miss in zip(timestamps_ms, col, is_missing)
+            ForecastInputDatapoint(ts, None if isna else float(val), miss)
+            for ts, val, isna, miss in zip(timestamps_ms, col.tolist(), col.isna().tolist(), is_missing)
         ]
         col_cohort = cohort.get(name) if isinstance(cohort, Mapping) else cohort
         series.append(ForecastInputTimeSeries(name, datapoints, col_cohort))
