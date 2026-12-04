@@ -14,6 +14,14 @@ As of 2025-08-29, changes are grouped as follows
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 - 📦 Dependencies: Dependency updates and changes.
 
+## [8.28.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.27.0...v8.28.0) (2026-12-04)
+
+
+### Features
+
+* **ai:** add forecast_dataframe and impute_dataframe ([#2876](https://github.com/cognitedata/cognite-sdk-python/issues/2876)) ([cd97385](https://github.com/cognitedata/cognite-sdk-python/commit/cd97385c21286c472a927fbfe1bb8927f212b579))
+* **Datapoints:** Deprecate timezone-naive index in `insert_dataframe` ([#2960](https://github.com/cognitedata/cognite-sdk-python/issues/2960)) ([4921915](https://github.com/cognitedata/cognite-sdk-python/commit/492191565725dbfcc048f4e1fe59bd5dcfe1b73d))
+
 ## [8.27.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.26.0...v8.27.0) (2026-12-02)
 
 
