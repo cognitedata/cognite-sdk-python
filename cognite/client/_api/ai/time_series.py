@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Mapping, Sequence
+from itertools import repeat
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
 from cognite.client._api.ai.utils import (
@@ -344,9 +345,11 @@ class AITimeSeriesAPI(APIClient):
         return response.json()
 
 
-def _dataframe_to_input(
-    df: pd.DataFrame, cohort: str | Mapping[str, str] | None, missing: pd.DataFrame | None = None
-) -> list[ForecastInputTimeSeries]:
+def _validate_forecast_df(
+    df: pd.DataFrame,
+    cohort: str | Mapping[str, str] | None,
+    missing: pd.DataFrame | None,
+) -> None:
     np, pd = local_import("numpy", "pandas")
 
     if not isinstance(df.index, pd.DatetimeIndex):
@@ -356,7 +359,6 @@ def _dataframe_to_input(
             "DataFrame index must be timezone-aware, as a timezone-naive index is ambiguous. "
             'Use for example `df.tz_localize("UTC")`.'
         )
-
     if df.columns.has_duplicates:
         raise ValueError(f"DataFrame columns must be unique. Duplicated cols: {find_duplicates(df.columns)}.")
 
@@ -368,27 +370,36 @@ def _dataframe_to_input(
     ]:
         raise ValueError(f"DataFrame columns must be numeric. Non-numeric cols: {non_numeric}.")
 
-    if np.isinf(df.select_dtypes(include="number")).any(axis=None):
+    if np.isinf(df).any(axis=None):
         raise ValueError("DataFrame contains one or more (+/-) Infinity.")
 
     if isinstance(cohort, Mapping) and (unknown := [col for col in cohort if col not in df.columns]):
         raise ValueError(f"The cohort mapping names columns that aren't in the DataFrame: {unknown}.")
 
-    if missing is None:
-        missing = pd.DataFrame(False, index=df.index, columns=df.columns)
-    elif not (
+    if missing is not None and not (
         missing.index.equals(df.index)
         and missing.columns.equals(df.columns)
-        and all(pd.api.types.is_bool_dtype(missing[col]) for col in missing.columns)
+        and missing.dtypes.map(pd.api.types.is_bool_dtype).all()
     ):
         raise ValueError("missing must be booleans with the same index and columns as the DataFrame.")
 
-    idx = df.index.to_numpy("datetime64[ms]").astype(np.int64).tolist()
 
+def _dataframe_to_input(
+    df: pd.DataFrame,
+    cohort: str | Mapping[str, str] | None,
+    missing: pd.DataFrame | None = None,
+) -> list[ForecastInputTimeSeries]:
+    _, pd = local_import("numpy", "pandas")
+    _validate_forecast_df(df, cohort, missing)
+
+    timestamps_ms = df.index.as_unit("ms").asi8.tolist()
     series = []
-    for column, col in df.items():
-        values = [None if isna else float(value) for value, isna in zip(col.tolist(), col.isna().tolist())]
-        datapoints = list(map(ForecastInputDatapoint, idx, values, missing[column].tolist()))
-        column_cohort = cohort.get(column) if isinstance(cohort, Mapping) else cohort
-        series.append(ForecastInputTimeSeries(column, datapoints, column_cohort))
+    for name, col in df.items():
+        is_missing = missing[name] if missing is not None else repeat(False)
+        datapoints = [
+            ForecastInputDatapoint(ts, None if pd.isna(val) else float(val), miss)
+            for ts, val, miss in zip(timestamps_ms, col, is_missing)
+        ]
+        col_cohort = cohort.get(name) if isinstance(cohort, Mapping) else cohort
+        series.append(ForecastInputTimeSeries(name, datapoints, col_cohort))
     return series
