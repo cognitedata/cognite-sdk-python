@@ -13,6 +13,13 @@ As of 2025-08-29, changes are grouped as follows
 - 🐛 Bug Fixes: Bug fixes.
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 
+## [7.95.3](https://github.com/cognitedata/cognite-sdk-python/compare/cognite-sdk-python-v7.95.2...cognite-sdk-python-v7.95.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **cdm:** never send system-managed props from `CogniteExtractorFileApply` ([#2961](https://github.com/cognitedata/cognite-sdk-python/issues/2961)) ([7d0fbb7](https://github.com/cognitedata/cognite-sdk-python/commit/7d0fbb72fcb615e96617962835bd0743a9ce32f3))
+
 ## [7.95.2](https://github.com/cognitedata/cognite-sdk-python/compare/cognite-sdk-python-v7.95.1...cognite-sdk-python-v7.95.2) (2026-12-03)
 
 
