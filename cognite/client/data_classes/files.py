@@ -5,7 +5,7 @@ from abc import ABC
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, BinaryIO, Literal, Self, TypeVar
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal, Self, TypeAlias, TypeVar
 
 from cognite.client.data_classes._base import (
     CogniteFilter,
@@ -33,6 +33,11 @@ from cognite.client.utils.useful_types import SequenceNotStr
 
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient
+
+
+FileContentEncoding: TypeAlias = Literal[
+    "gzip", "br", "deflate", "identity", "zstd", "compress", "x-gzip", "x-compress"
+]
 
 
 class FileMetadataCore(WriteableCogniteResource["FileMetadataWrite"], ABC):

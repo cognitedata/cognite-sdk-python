@@ -36,6 +36,7 @@ from cognite.client.data_classes import (
     TimestampRange,
 )
 from cognite.client.data_classes.data_modeling import NodeId
+from cognite.client.data_classes.files import FileContentEncoding
 from cognite.client.exceptions import (
     CogniteAPIError,
     CogniteAuthorizationError,
@@ -539,6 +540,7 @@ class FilesAPI(APIClient):
         path: Path | str,
         external_id: str | None = None,
         instance_id: NodeId | tuple[str, str] | None = None,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         """`Upload file content <https://api-docs.cognite.com/20230101/tag/Files/operation/getMultiPartUploadLink>`_
 
@@ -551,6 +553,7 @@ class FilesAPI(APIClient):
             path (Path | str): Local file path.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             instance_id (NodeId | tuple[str, str] | None): Instance ID of the file (CogniteFile).
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata: No description.
@@ -579,7 +582,7 @@ class FilesAPI(APIClient):
         file_size = self._get_file_size(path)
         part_size, num_parts = self.calculate_part_size_and_count(file_size)
         session = await self.multipart_upload_content_session(
-            parts=num_parts, external_id=external_id, instance_id=instance_id
+            parts=num_parts, external_id=external_id, instance_id=instance_id, content_encoding=content_encoding
         )
         await self._run_multipart_upload(session, path, part_size, file_size, num_parts)
         return session.file_metadata
@@ -602,6 +605,7 @@ class FilesAPI(APIClient):
         security_categories: Sequence[int] | None = None,
         recursive: bool = False,
         overwrite: bool = False,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata | FileMetadataList:
         """`Upload a file or directory <https://api-docs.cognite.com/20230101/tag/Files/operation/initMultiPartUpload>`_
 
@@ -629,6 +633,7 @@ class FilesAPI(APIClient):
             security_categories (Sequence[int] | None): Security categories to attach to this file.
             recursive (bool): If path is a directory, upload all contained files recursively.
             overwrite (bool): If 'overwrite' is set to true, and the POST body content specifies a 'externalId' field, fields for the file found for externalId can be overwritten. The default setting is false. If metadata is included in the request body, all of the original metadata will be overwritten. The actual file will be overwritten after successful upload. If there is no successful upload, the current file contents will be kept. File-Asset mappings only change if explicitly stated in the assetIds field of the POST json body. Do not set assetIds in request body if you want to keep the current file-asset mappings.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. If path is a directory, the encoding applies to all files. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata | FileMetadataList: The file metadata of the uploaded file(s).
@@ -695,7 +700,7 @@ class FilesAPI(APIClient):
         if path.is_file():
             if not name:
                 file_metadata.name = path.name
-            return await self._upload_file_from_path(file_metadata, path, overwrite)
+            return await self._upload_file_from_path(file_metadata, path, overwrite, content_encoding)
 
         elif not path.is_dir():
             raise FileNotFoundError(path)
@@ -705,18 +710,24 @@ class FilesAPI(APIClient):
             if file.is_file():
                 file_metadata = copy.copy(file_metadata)
                 file_metadata.name = file.name
-                tasks.append(AsyncSDKTask(self._upload_file_from_path, file_metadata, file, overwrite))
+                tasks.append(
+                    AsyncSDKTask(self._upload_file_from_path, file_metadata, file, overwrite, content_encoding)
+                )
 
         tasks_summary = await execute_async_tasks(tasks)
         tasks_summary.raise_compound_exception_if_failed_tasks(task_unwrap_fn=lambda task: task[0].name)
         return FileMetadataList(tasks_summary.results)
 
     async def _upload_file_from_path(
-        self, file_metadata: FileMetadataWrite, path: Path, overwrite: bool
+        self,
+        file_metadata: FileMetadataWrite,
+        path: Path,
+        overwrite: bool,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         file_size = self._get_file_size(path)
         part_size, num_parts = self.calculate_part_size_and_count(file_size)
-        session = await self._init_multipart_upload_session(file_metadata, num_parts, overwrite)
+        session = await self._init_multipart_upload_session(file_metadata, num_parts, overwrite, content_encoding)
         await self._run_multipart_upload(session, path, part_size, file_size, num_parts)
         return session.file_metadata
 
@@ -782,6 +793,7 @@ class FilesAPI(APIClient):
         content: str | bytes | BinaryIO,
         external_id: str | None = None,
         instance_id: NodeId | tuple[str, str] | None = None,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         """Upload bytes or string (UTF-8 assumed).
 
@@ -791,6 +803,7 @@ class FilesAPI(APIClient):
             content (str | bytes | BinaryIO): The content to upload.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             instance_id (NodeId | tuple[str, str] | None): Instance ID of the file.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata: No description.
@@ -813,6 +826,15 @@ class FilesAPI(APIClient):
             ...or by using external_id:
 
                 >>> res = client.files.upload_content_bytes(b"some content", external_id="my_file_xid")
+
+            Upload gzip-compressed content. Downloads of the file get a 'Content-Encoding: gzip' header:
+
+                >>> import gzip
+                >>> res = client.files.upload_content_bytes(
+                ...     gzip.compress(b"some content"),
+                ...     external_id="my_file_xid",
+                ...     content_encoding="gzip",
+                ... )
         """
         identifiers = IdentifierSequence.load(external_ids=external_id, instance_ids=instance_id).as_singleton()
 
@@ -833,10 +855,13 @@ class FilesAPI(APIClient):
                 ) from e
             raise
 
-        return await self._upload_bytes(content, res.json()["items"][0])
+        return await self._upload_bytes(content, res.json()["items"][0], content_encoding)
 
     async def _upload_bytes(
-        self, content: str | bytes | BinaryIO | AsyncIterator[bytes], returned_file_metadata: dict
+        self,
+        content: str | bytes | BinaryIO | AsyncIterator[bytes],
+        returned_file_metadata: dict,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         upload_url = returned_file_metadata["uploadUrl"]
         if urlparse(upload_url).netloc:
@@ -848,6 +873,8 @@ class FilesAPI(APIClient):
         file_metadata = FileMetadata._load(returned_file_metadata)
         if file_metadata.mime_type is not None:
             headers["Content-Type"] = file_metadata.mime_type
+        if content_encoding is not None:
+            headers["Content-Encoding"] = content_encoding
 
         file_size, file_content = prepare_content_for_upload(content)
         if file_size is not None:
@@ -883,6 +910,7 @@ class FilesAPI(APIClient):
         source_modified_time: int | None = None,
         security_categories: Sequence[int] | None = None,
         overwrite: bool = False,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         """Upload bytes or string.
 
@@ -906,6 +934,7 @@ class FilesAPI(APIClient):
             source_modified_time (int | None): The timestamp for when the file was last modified in the source system.
             security_categories (Sequence[int] | None): Security categories to attach to this file.
             overwrite (bool): If 'overwrite' is set to true, and the POST body content specifies a 'externalId' field, fields for the file found for externalId can be overwritten. The default setting is false. If metadata is included in the request body, all of the original metadata will be overwritten. The actual file will be overwritten after successful upload. If there is no successful upload, the current file contents will be kept. File-Asset mappings only change if explicitly stated in the assetIds field of the POST json body. Do not set assetIds in request body if you want to keep the current file-asset mappings.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata: The metadata of the uploaded file.
@@ -954,7 +983,7 @@ class FilesAPI(APIClient):
                 ) from e
             raise
 
-        return await self._upload_bytes(content, res.json())
+        return await self._upload_bytes(content, res.json(), content_encoding)
 
     @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def multipart_upload_session(
@@ -1041,12 +1070,19 @@ class FilesAPI(APIClient):
         return await self._init_multipart_upload_session(file_metadata, parts, overwrite)
 
     async def _init_multipart_upload_session(
-        self, file_metadata: FileMetadataWrite, parts: int, overwrite: bool
+        self,
+        file_metadata: FileMetadataWrite,
+        parts: int,
+        overwrite: bool,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMultipartUploadSession:
+        body = file_metadata.dump(camel_case=True)
+        if content_encoding is not None:
+            body["contentEncoding"] = content_encoding
         try:
             res = await self._post(
                 url_path=self._RESOURCE_PATH + "/initmultipartupload",
-                json=file_metadata.dump(camel_case=True),
+                json=body,
                 params={"overwrite": overwrite, "parts": parts},
                 semaphore=self._get_semaphore("upload"),
             )
@@ -1076,6 +1112,7 @@ class FilesAPI(APIClient):
         parts: int,
         external_id: str | None = None,
         instance_id: NodeId | tuple[str, str] | None = None,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMultipartUploadSession:
         """Begin uploading a file in multiple parts whose metadata is already created in CDF.
 
@@ -1093,6 +1130,7 @@ class FilesAPI(APIClient):
             parts (int): The number of parts to upload, must be between 1 and 250.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             instance_id (NodeId | tuple[str, str] | None): Instance ID of the file.
+            content_encoding (FileContentEncoding | None): The encoding the full file content is already compressed with, e.g. 'gzip'. Compress the whole file first, then upload byte ranges of the compressed content as the parts. The SDK does not compress the content for you.
 
         Returns:
             FileMultipartUploadSession: Object containing metadata about the created file, and information needed to upload the file content. Use this object to manage the file upload, and `exit` it once all parts are uploaded.
@@ -1113,10 +1151,13 @@ class FilesAPI(APIClient):
                 ...     session.upload_part(1, " world")
         """
         identifiers = IdentifierSequence.load(external_ids=external_id, instance_ids=instance_id).as_singleton()
+        items = identifiers.as_dicts()
+        if content_encoding is not None:
+            items[0]["contentEncoding"] = content_encoding
         try:
             res = await self._post(
                 url_path=f"{self._RESOURCE_PATH}/multiuploadlink",
-                json={"items": identifiers.as_dicts()},
+                json={"items": items},
                 params={"parts": parts},
                 semaphore=self._get_semaphore("upload"),
             )

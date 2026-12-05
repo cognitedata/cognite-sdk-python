@@ -13,7 +13,7 @@ from cognite.client.data_classes.data_modeling.cdm.v1 import CogniteFile
 from cognite.client.data_classes.data_modeling.ids import NodeId, ViewId
 from cognite.client.data_classes.data_modeling.instances import InstanceSort, Node, NodeApply, NodeList
 from cognite.client.data_classes.data_modeling.views import View
-from cognite.client.data_classes.files import FileMetadata
+from cognite.client.data_classes.files import FileContentEncoding, FileMetadata
 from cognite.client.data_classes.filters import Filter
 from cognite.client.exceptions import CogniteFileUploadError, CogniteNotFoundError
 from cognite.client.utils._data_modeling import resolve_source, strip_canonical_source
@@ -158,7 +158,7 @@ class DataModelingFilesAPI(APIClient):
         """
         return await self._files_api.download_bytes(instance_id=node_id)
 
-    async def upload(self, path: Path, node: NodeApply) -> None:
+    async def upload(self, path: Path, node: NodeApply, content_encoding: FileContentEncoding | None = None) -> None:
         """`Create a file node and upload content in one step <https://api-docs.cognite.com/20230101/tag/Files/operation/getUploadLink>`_.
 
         The node is created (or updated) via ``instances.apply``, then the file content is uploaded.
@@ -166,6 +166,7 @@ class DataModelingFilesAPI(APIClient):
         Args:
             path (Path): Path to the file to upload.
             node (NodeApply): The file node to apply before uploading.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -188,10 +189,15 @@ class DataModelingFilesAPI(APIClient):
         await self._instances_api.apply(nodes=node)
         node_id = node.as_id()
         await self._upload_to_newly_created_file_node(
-            node_id, upload_fn=lambda: self._files_api.upload_content(path=path, instance_id=node_id)
+            node_id,
+            upload_fn=lambda: self._files_api.upload_content(
+                path=path, instance_id=node_id, content_encoding=content_encoding
+            ),
         )
 
-    async def upload_bytes(self, content: str | bytes | BinaryIO, node: NodeApply) -> None:
+    async def upload_bytes(
+        self, content: str | bytes | BinaryIO, node: NodeApply, content_encoding: FileContentEncoding | None = None
+    ) -> None:
         """Create a file node and upload in-memory content in one step.
 
         The node is created (or updated) via ``instances.apply``, then the content is uploaded.
@@ -199,6 +205,7 @@ class DataModelingFilesAPI(APIClient):
         Args:
             content (str | bytes | BinaryIO): The content to upload.
             node (NodeApply): The file node to apply before uploading.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -220,7 +227,10 @@ class DataModelingFilesAPI(APIClient):
         await self._instances_api.apply(nodes=node)
         node_id = node.as_id()
         await self._upload_to_newly_created_file_node(
-            node_id, upload_fn=lambda: self._files_api.upload_content_bytes(content=content, instance_id=node_id)
+            node_id,
+            upload_fn=lambda: self._files_api.upload_content_bytes(
+                content=content, instance_id=node_id, content_encoding=content_encoding
+            ),
         )
 
     async def _upload_to_newly_created_file_node(
@@ -266,12 +276,15 @@ class DataModelingFilesAPI(APIClient):
             code=latest_error.code,
         ) from latest_error
 
-    async def upload_content(self, path: Path, node_id: NodeId | tuple[str, str]) -> None:
+    async def upload_content(
+        self, path: Path, node_id: NodeId | tuple[str, str], content_encoding: FileContentEncoding | None = None
+    ) -> None:
         """`Upload content to an existing file node by instance ID <https://api-docs.cognite.com/20230101/tag/Files/operation/getUploadLink>`_.
 
         Args:
             path (Path): Path to the file to upload.
             node_id (NodeId | tuple[str, str]): Instance ID of the file node.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -287,7 +300,10 @@ class DataModelingFilesAPI(APIClient):
         """
         node_id = NodeId.load(node_id)
         await self._upload_to_existing_node(
-            node_id, upload_fn=lambda: self._files_api.upload_content(path=path, instance_id=node_id)
+            node_id,
+            upload_fn=lambda: self._files_api.upload_content(
+                path=path, instance_id=node_id, content_encoding=content_encoding
+            ),
         )
 
     async def _upload_to_existing_node(self, node_id: NodeId, upload_fn: Callable[[], Awaitable[FileMetadata]]) -> None:
@@ -316,12 +332,14 @@ class DataModelingFilesAPI(APIClient):
         self,
         content: str | bytes | BinaryIO,
         node_id: NodeId | tuple[str, str],
+        content_encoding: FileContentEncoding | None = None,
     ) -> None:
         """Upload bytes or string content to an existing file node by instance ID.
 
         Args:
             content (str | bytes | BinaryIO): The content to upload.
             node_id (NodeId | tuple[str, str]): Instance ID of the file node.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -336,7 +354,10 @@ class DataModelingFilesAPI(APIClient):
         """
         node_id = NodeId.load(node_id)
         await self._upload_to_existing_node(
-            node_id, upload_fn=lambda: self._files_api.upload_content_bytes(content=content, instance_id=node_id)
+            node_id,
+            upload_fn=lambda: self._files_api.upload_content_bytes(
+                content=content, instance_id=node_id, content_encoding=content_encoding
+            ),
         )
 
     async def __call__(self) -> NoReturn:
