@@ -7,7 +7,8 @@ import pytest
 from pytest_httpx2 import HTTPXMock
 
 from cognite.client import CogniteClient
-from cognite.client.data_classes import Asset
+from cognite.client.data_classes import Asset, TimeSeries
+from cognite.client.data_classes.data_modeling import NodeId
 from cognite.client.data_classes.datapoints import LatestDatapoint
 from tests.utils import get_or_raise, get_url
 
@@ -120,3 +121,21 @@ class TestTimeSeries:
         asset = await ts.asset_async()
         assert isinstance(asset, Asset)
         assert "assetname" == asset.name
+
+
+@pytest.mark.parametrize(
+    "instance_id, expected",
+    [(NodeId("sp", "x"), {"instance_id": NodeId("sp", "x")}), (None, {"id": 1})],
+)
+def test_datapoints_identifier_prefers_instance_id(instance_id: NodeId | None, expected: dict) -> None:
+    # id/external_id are deprecated for datapoints requests, so count/latest/first should use instance_id when set
+    ts = TimeSeries(
+        id=1,
+        external_id="x",
+        instance_id=instance_id,
+        created_time=0,
+        last_updated_time=0,
+        is_step=False,
+        is_string=False,
+    )
+    assert ts._datapoints_identifier() == expected
