@@ -43,6 +43,11 @@ if TYPE_CHECKING:
 def all_acls() -> Iterator[dict[str, Any]]:
     yield from [
         {"agentsAcl": {"actions": ["READ", "WRITE", "RUN"], "scope": {"all": {}}}},
+        {"agentsProjectConfigAcl": {"actions": ["WRITE"], "scope": {"all": {}}}},
+        {"integrationActionsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
+        {"integrationsAcl": {"actions": ["READ", "USE"], "scope": {"externalIdScope": {"externalIds": ["my-integ"]}}}},
+        {"integrationConfigsAcl": {"actions": ["READ"], "scope": {"dataDomainScope": {"externalIds": ["my-domain"]}}}},
+        {"limitsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
         {"annotationsAcl": {"actions": ["WRITE", "READ", "SUGGEST", "REVIEW"], "scope": {"all": {}}}},
         {"assetsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
         {"assetsAcl": {"actions": ["READ", "WRITE"], "scope": {"datasetScope": {"ids": ["372"]}}}},
