@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from typing import Any
+
 from cognite.client._api_client import APIClient
 from cognite.client.data_classes import (
     TransformationDestination,
     TransformationSchemaColumn,
     TransformationSchemaColumnList,
 )
+from cognite.client.data_classes.transformations.common import Edges, Instances, Nodes, SequenceRowsDestination
 from cognite.client.utils._url import interpolate_and_url_encode
 
 
@@ -35,15 +38,48 @@ class TransformationSchemaAPI(APIClient):
                 >>> columns = client.transformations.schema.retrieve(destination = TransformationDestination.assets())
         """
 
-        url_path = interpolate_and_url_encode(self._RESOURCE_PATH + "/{}", str(destination.type))
-        filter = destination.dump(True)
-        filter.pop("type")
-        other_params = {"conflictMode": conflict_mode} if conflict_mode else None
+        schema_type, params = self._schema_type_and_params(destination)
+        if conflict_mode:
+            params["conflictMode"] = conflict_mode
 
         return await self._list(
             list_cls=TransformationSchemaColumnList,
             resource_cls=TransformationSchemaColumn,
             method="GET",
-            resource_path=url_path,
-            filter=other_params,
+            resource_path=interpolate_and_url_encode(self._RESOURCE_PATH + "/{}", schema_type),
+            filter=params or None,
         )
+
+    @staticmethod
+    def _schema_type_and_params(destination: TransformationDestination) -> tuple[str, dict[str, Any]]:
+        match destination:
+            case SequenceRowsDestination():
+                return destination.type, {"externalId": destination.external_id}
+            case Nodes() | Edges():
+                params: dict[str, Any] = {
+                    "instanceType": destination.type,
+                    "withInstanceSpace": destination.instance_space is not None,
+                }
+                if destination.view is None:
+                    params["isConnectionDefinition"] = True
+                else:
+                    params.update(
+                        viewSpace=destination.view.space,
+                        viewExternalId=destination.view.external_id,
+                        viewVersion=destination.view.version,
+                    )
+                return "instances", params
+            case Instances():
+                params = {"withInstanceSpace": destination.instance_space is not None}
+                if (dm := destination.data_model) is not None:
+                    params.update(
+                        dataModelSpace=dm.space,
+                        dataModelExternalId=dm.external_id,
+                        dataModelVersion=dm.version,
+                        type=dm.destination_type,
+                    )
+                    if dm.destination_relationship_from_type is not None:
+                        params["relationshipFromType"] = dm.destination_relationship_from_type
+                return "instances", params
+            case _:
+                return destination.type, {}
