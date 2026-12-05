@@ -8,12 +8,12 @@ from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
     CogniteResource,
     CogniteResourceList,
-    CogniteUpdate,
     ExternalIDTransformerMixin,
     PropertySpec,
     WriteableCogniteResource,
     WriteableCogniteResourceList,
 )
+from cognite.client.data_classes.hosted_extractors._common import _NameDescriptionMetadataUpdate
 
 
 @dataclass
@@ -28,9 +28,19 @@ class SessionWrite(CogniteResource):
 
 
 class _DestinationCore(WriteableCogniteResource["DestinationWrite"], ABC):
-    def __init__(self, external_id: str, target_data_set_id: int | None = None) -> None:
+    def __init__(
+        self,
+        external_id: str,
+        target_data_set_id: int | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
         self.external_id = external_id
         self.target_data_set_id = target_data_set_id
+        self.name = name
+        self.description = description
+        self.metadata = metadata
 
 
 class DestinationWrite(_DestinationCore):
@@ -45,21 +55,35 @@ class DestinationWrite(_DestinationCore):
 
     Args:
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
-        credentials (SessionWrite): Credentials for authenticating towards CDF using a CDF session.
+        credentials (SessionWrite | None): Credentials for authenticating towards CDF using a CDF session.
         target_data_set_id (int | None): Data set ID the created items are inserted into, if applicable.
+        name (str | None): Human readable name of the destination.
+        description (str | None): Description of the destination.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value. Limits: Maximum length of key is 32, value 512 characters, up to 16 key-value pairs. Maximum size of entire metadata is 4096 bytes.
 
     """
 
-    def __init__(self, external_id: str, credentials: SessionWrite, target_data_set_id: int | None = None) -> None:
-        super().__init__(external_id, target_data_set_id)
+    def __init__(
+        self,
+        external_id: str,
+        credentials: SessionWrite | None = None,
+        target_data_set_id: int | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(external_id, target_data_set_id, name=name, description=description, metadata=metadata)
         self.credentials = credentials
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> DestinationWrite:
         return cls(
             external_id=resource["externalId"],
-            credentials=SessionWrite._load(resource["credentials"]),
+            credentials=SessionWrite._load_if(resource.get("credentials")),
             target_data_set_id=resource.get("targetDataSetId"),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -89,6 +113,9 @@ class Destination(_DestinationCore):
         last_updated_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
         session_id (int | None): ID of the session tied to this destination.
         target_data_set_id (int | None): Data set ID the created items are inserted into, if applicable.
+        name (str | None): Human readable name of the destination.
+        description (str | None): Description of the destination.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
 
     """
 
@@ -99,8 +126,11 @@ class Destination(_DestinationCore):
         last_updated_time: int,
         session_id: int | None = None,
         target_data_set_id: int | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id, target_data_set_id)
+        super().__init__(external_id, target_data_set_id, name=name, description=description, metadata=metadata)
         self.created_time = created_time
         self.last_updated_time = last_updated_time
         self.session_id = session_id
@@ -113,13 +143,16 @@ class Destination(_DestinationCore):
             last_updated_time=resource["lastUpdatedTime"],
             session_id=resource.get("sessionId"),
             target_data_set_id=resource.get("targetDataSetId"),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def as_write(self) -> NoReturn:
         raise TypeError(f"{self.__class__.__name__} cannot be converted to a write object")
 
 
-class DestinationUpdate(CogniteUpdate):
+class DestinationUpdate(_NameDescriptionMetadataUpdate):
     def __init__(self, external_id: str) -> None:
         super().__init__(external_id=external_id)
 
@@ -144,6 +177,7 @@ class DestinationUpdate(CogniteUpdate):
         return [
             PropertySpec("credentials", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
             PropertySpec("target_data_set_id", is_nullable=True),
+            *cls._COMMON_UPDATE_PROPERTIES,
         ]
 
 

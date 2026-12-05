@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import textwrap
 
+import pytest
 import yaml
 
-from cognite.client.data_classes.hosted_extractors.jobs import Job
+from cognite.client.data_classes.hosted_extractors.jobs import CustomFormat, Job, JobFormat, SparkplugFormat
 
 
 class TestJob:
@@ -28,3 +29,38 @@ class TestJob:
             """
         )
         assert Job.load(raw_yaml).dump() == yaml.safe_load(raw_yaml)
+
+
+@pytest.mark.parametrize(
+    "raw_format, expected_cls, expected_write_format",
+    [
+        pytest.param(
+            {"type": "sparkplug", "encoding": "utf8", "dataModels": {"space": "my-space"}},
+            SparkplugFormat,
+            {"type": "sparkplug", "encoding": "utf8", "dataModels": {"space": "my-space"}},
+            id="sparkplug with data models",
+        ),
+        pytest.param(
+            {"type": "custom", "mappingId": "my-mapping", "expression": "input"},
+            CustomFormat,
+            {"type": "custom", "mappingId": "my-mapping"},
+            id="custom, read-only expression not written back",
+        ),
+    ],
+)
+def test_job_formats(raw_format: dict, expected_cls: type[JobFormat], expected_write_format: dict) -> None:
+    job = Job._load(
+        {
+            "externalId": "myJob",
+            "sourceId": "src",
+            "destinationId": "dst",
+            "format": raw_format,
+            "targetStatus": "running",
+            "status": "running",
+            "createdTime": 1,
+            "lastUpdatedTime": 1,
+        }
+    )
+    assert isinstance(job.format, expected_cls)
+    assert job.dump()["format"] == raw_format
+    assert job.as_write().dump()["format"] == expected_write_format

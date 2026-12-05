@@ -7,6 +7,8 @@ from cognite.client._api_client import APIClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client.data_classes.hosted_extractors.jobs import (
     Job,
+    JobDLQMessage,
+    JobDLQMessageList,
     JobList,
     JobLogs,
     JobLogsList,
@@ -158,11 +160,20 @@ class JobsAPI(APIClient):
             Create new job:
 
                 >>> from cognite.client import CogniteClient
-                >>> from cognite.client.data_classes.hosted_extractors import EventHubSourceWrite
+                >>> from cognite.client.data_classes.hosted_extractors import (
+                ...     JobWrite,
+                ...     MQTTConfig,
+                ...     ValueFormat,
+                ... )
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
-                >>> job_write = EventHubSourceWrite(
-                ...     "my_event_hub", "http://myeventhub.com", "My EventHub", "my_key", "my_value"
+                >>> job_write = JobWrite(
+                ...     "my_mqtt_job",
+                ...     destination_id="my_destination",
+                ...     source_id="my_mqtt_source",
+                ...     format=ValueFormat(),
+                ...     config=MQTTConfig(topic_filter="sensors/#"),
+                ...     name="My MQTT job",
                 ... )
                 >>> job = client.hosted_extractors.jobs.create(job_write)
         """
@@ -225,11 +236,17 @@ class JobsAPI(APIClient):
     async def list(
         self,
         limit: int | None = DEFAULT_LIMIT_READ,
+        source: str | None = None,
+        destination: str | None = None,
+        mapping: str | None = None,
     ) -> JobList:
         """`List jobs <https://api-docs.cognite.com/20230101/tag/Jobs/operation/list_jobs>`_.
 
         Args:
             limit (int | None): Maximum number of jobs to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
+            source (str | None): Only return jobs reading from the source with this external ID.
+            destination (str | None): Only return jobs writing to the destination with this external ID.
+            mapping (str | None): Only return jobs using the mapping with this external ID.
 
         Returns:
             JobList: List of requested jobs
@@ -243,6 +260,10 @@ class JobsAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> job_list = client.hosted_extractors.jobs.list(limit=5)
 
+            List all jobs reading from a given source:
+
+                >>> job_list = client.hosted_extractors.jobs.list(source="my_mqtt_source", limit=None)
+
             Iterate over jobs, one-by-one:
 
                 >>> for job in client.hosted_extractors.jobs():
@@ -254,10 +275,16 @@ class JobsAPI(APIClient):
                 ...     job_list  # do something with the jobs
         """
         self._warning.warn()
+        filter_ = {
+            key: value
+            for key, value in [("source", source), ("destination", destination), ("mapping", mapping)]
+            if value is not None
+        }
         return await self._list(
             list_cls=JobList,
             resource_cls=Job,
             method="GET",
+            filter=filter_ or None,
             limit=limit,
         )
 
@@ -347,6 +374,54 @@ class JobsAPI(APIClient):
             list_cls=JobMetricsList,
             resource_cls=JobMetrics,
             filter=filter_ or None,
+            method="GET",
+            limit=limit,
+        )
+
+    async def list_dlq_messages(
+        self,
+        job: str,
+        min_last_updated_time: int | None = None,
+        max_last_updated_time: int | None = None,
+        limit: int | None = DEFAULT_LIMIT_READ,
+    ) -> JobDLQMessageList:
+        """`List the dead letter queue (DLQ) messages of a job <https://api-docs.cognite.com/20230101/tag/Jobs/operation/get_job_dlq_messages>`_.
+
+        These are messages the job failed to transform. They are stored in CDF RAW, so this requires
+        ``rawAcl:READ`` in addition to ``hostedExtractorsAcl:READ``. The dead letter queue must be enabled
+        for the job, see ``JobUpdate.dlq_enabled``.
+
+        Args:
+            job (str): External ID of the job to return DLQ messages for.
+            min_last_updated_time (int | None): Only return messages last updated at or after this time, in milliseconds since epoch.
+            max_last_updated_time (int | None): Only return messages last updated at or before this time, in milliseconds since epoch.
+            limit (int | None): Maximum number of messages to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
+
+        Returns:
+            JobDLQMessageList: List of DLQ messages for the job.
+
+        Examples:
+
+            Enable the dead letter queue for a job, then list its messages:
+
+                >>> from cognite.client import CogniteClient, AsyncCogniteClient
+                >>> from cognite.client.data_classes.hosted_extractors import JobUpdate
+                >>> client = CogniteClient()
+                >>> # async_client = AsyncCogniteClient()  # another option
+                >>> client.hosted_extractors.jobs.update(JobUpdate("myJob").dlq_enabled.set(True))
+                >>> res = client.hosted_extractors.jobs.list_dlq_messages("myJob")
+        """
+        self._warning.warn()
+        filter_: dict[str, Any] = {"job": job}
+        if min_last_updated_time is not None:
+            filter_["minLastUpdatedTime"] = min_last_updated_time
+        if max_last_updated_time is not None:
+            filter_["maxLastUpdatedTime"] = max_last_updated_time
+        return await self._list(
+            url_path=self._RESOURCE_PATH + "/dlq",
+            list_cls=JobDLQMessageList,
+            resource_cls=JobDLQMessage,
+            filter=filter_,
             method="GET",
             limit=limit,
         )
