@@ -12,6 +12,8 @@ NON_RETRYABLE_CREATE_DELETE_RESOURCE_PATHS: tuple[str, ...] = (
     "annotations",
     "assets",
     "context/entitymatching",
+    "dataproducts",
+    "dataproducts/[^/]+/versions",
     "datasets",
     "documents",
     "events",
