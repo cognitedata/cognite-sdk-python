@@ -20,6 +20,7 @@ from cognite.client.data_classes.data_modeling.ids import (
     IndexIdentifier,
     _load_identifier,
 )
+from cognite.client.utils._auxiliary import split_into_chunks
 
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient
@@ -34,6 +35,7 @@ class ContainersAPI(APIClient):
         self._DELETE_LIMIT = 100
         self._RETRIEVE_LIMIT = 100
         self._CREATE_LIMIT = 100
+        self._DELETE_CONSTRAINTS_OR_INDEXES_LIMIT = 10
 
     def _get_semaphore(self, operation: Literal["read_schema", "write_schema"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -216,14 +218,17 @@ class ContainersAPI(APIClient):
             }
             for constraint_id in ids
         ]
-        res = await self._post(
-            url_path=f"{self._RESOURCE_PATH}/{constraint_or_index}/delete",
-            json={"items": items},
-            semaphore=self._get_semaphore("write_schema"),
-        )
+        deleted = []
+        for chunk in split_into_chunks(items, self._DELETE_CONSTRAINTS_OR_INDEXES_LIMIT):
+            res = await self._post(
+                url_path=f"{self._RESOURCE_PATH}/{constraint_or_index}/delete",
+                json={"items": chunk},
+                semaphore=self._get_semaphore("write_schema"),
+            )
+            deleted.extend(res.json()["items"])
         return [
             (ContainerId(space=item["space"], external_id=item["containerExternalId"]), item["identifier"])
-            for item in res.json()["items"]
+            for item in deleted
         ]
 
     async def list(

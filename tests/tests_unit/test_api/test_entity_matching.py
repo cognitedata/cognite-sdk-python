@@ -187,3 +187,34 @@ class TestEntityMatching:
         assert isinstance(model, EntityMatchingModel)
         assert "Completed" == model.status
         assert 123 == model.id
+
+    @pytest.mark.parametrize(
+        "name, method, url_suffix",
+        [
+            pytest.param(None, "GET", "?limit=1000", id="unfiltered, paginates using GET"),
+            pytest.param(
+                "my-model", "POST", "/list", id="filtered, sends a huge limit since POST /list has no pagination"
+            ),
+        ],
+    )
+    def test_list_unlimited(
+        self,
+        name: str | None,
+        method: str,
+        url_suffix: str,
+        httpx2_mock: HTTPXMock,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+    ) -> None:
+        url = get_url(async_client.entity_matching) + async_client.entity_matching._RESOURCE_PATH + url_suffix
+        httpx2_mock.add_response(
+            method=method,
+            url=url,
+            json={"items": [{"id": 1, "status": "Completed", "createdTime": 42, "statusTime": 456, "startTime": 789}]},
+        )
+
+        res = cognite_client.entity_matching.list(name=name, limit=-1)
+
+        assert res.as_ids() == [1]
+        if method == "POST":
+            assert jsgz_load(httpx2_mock.get_requests()[0].content)["limit"] == 1_000_000_000
