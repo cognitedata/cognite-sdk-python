@@ -240,7 +240,10 @@ class SyncFunctionsAPI(SyncAPIClient):
         )
 
     def delete(
-        self, id: int | Sequence[int] | None = None, external_id: str | SequenceNotStr[str] | None = None
+        self,
+        id: int | Sequence[int] | None = None,
+        external_id: str | SequenceNotStr[str] | None = None,
+        ignore_unknown_ids: bool = False,
     ) -> None:
         """
         `Delete one or more functions <https://api-docs.cognite.com/20230101/tag/Functions/operation/deleteFunctions>`_.
@@ -248,6 +251,7 @@ class SyncFunctionsAPI(SyncAPIClient):
         Args:
             id (int | Sequence[int] | None): Id or list of ids.
             external_id (str | SequenceNotStr[str] | None): External ID or list of external ids.
+            ignore_unknown_ids (bool): Ignore IDs and external IDs that are not found rather than throw an exception.
 
         Example:
 
@@ -258,7 +262,9 @@ class SyncFunctionsAPI(SyncAPIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> client.functions.delete(id=[1,2,3], external_id="function3")
         """
-        return run_sync(self.__async_client.functions.delete(id=id, external_id=external_id))
+        return run_sync(
+            self.__async_client.functions.delete(id=id, external_id=external_id, ignore_unknown_ids=ignore_unknown_ids)
+        )
 
     def list(
         self,
