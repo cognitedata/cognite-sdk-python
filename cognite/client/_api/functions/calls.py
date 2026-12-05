@@ -37,7 +37,7 @@ class FunctionCallsAPI(APIClient):
         Args:
             function_id (int | None): ID of the function on which the calls were made.
             function_external_id (str | None): External ID of the function on which the calls were made.
-            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout"].
+            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout", "ConcurrencyLimitExceeded"].
             schedule_id (int | None): Schedule id from which the call belongs (if any).
             start_time (dict[str, int] | None): Start time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
             end_time (dict[str, int] | None): End time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
