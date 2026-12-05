@@ -50,9 +50,13 @@ class JobStatus(Enum):
     DISTRIBUTING = "Distributing"
     DISTRIBUTED = "Distributed"
     COLLECTING = "Collecting"
+    TIMEOUT = "Timeout"
 
     def is_finished(self) -> bool:
-        return self in {JobStatus.COMPLETED, JobStatus.FAILED}
+        return self in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.TIMEOUT}
+
+    def is_failed(self) -> bool:
+        return self in {JobStatus.FAILED, JobStatus.TIMEOUT}
 
     def is_not_finished(self) -> bool:
         return self in {
@@ -134,8 +138,9 @@ class ContextualizationJob(CogniteResourceWithClientRef, ABC):
                 break
             await asyncio.sleep(max(1, random.uniform(0, interval)))
 
-        if JobStatus(self.status) is JobStatus.FAILED:
-            raise CogniteModelFailedError(type(self).__name__, self.job_id, cast(str, self.error_message))
+        if JobStatus(self.status).is_failed():
+            error_message = self.error_message or f"Job ended with status {self.status!r}"
+            raise CogniteModelFailedError(type(self).__name__, self.job_id, error_message)
 
     @copy_doc_from_async(wait_for_completion_async)
     def wait_for_completion(self, timeout: float | None = None, interval: float = 10) -> None:
