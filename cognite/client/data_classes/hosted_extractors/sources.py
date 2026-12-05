@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -10,7 +11,6 @@ from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
     CogniteResource,
     CogniteResourceList,
-    CogniteUpdate,
     ExternalIDTransformerMixin,
     PropertySpec,
     T_WriteClass,
@@ -18,6 +18,7 @@ from cognite.client.data_classes._base import (
     WriteableCogniteResource,
     WriteableCogniteResourceList,
 )
+from cognite.client.data_classes.hosted_extractors._common import _NameDescriptionMetadataUpdate
 
 
 class SourceWrite(CogniteResource, ABC):
@@ -29,12 +30,24 @@ class SourceWrite(CogniteResource, ABC):
 
     Args:
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value. Limits: Maximum length of key is 32, value 512 characters, up to 16 key-value pairs. Maximum size of entire metadata is 4096 bytes.
     """
 
     _type: ClassVar[str]
 
-    def __init__(self, external_id: str) -> None:
+    def __init__(
+        self,
+        external_id: str,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
         self.external_id = external_id
+        self.name = name
+        self.description = description
+        self.metadata = metadata
 
     @classmethod
     @abstractmethod
@@ -69,12 +82,24 @@ class Source(WriteableCogniteResource[T_WriteClass], ABC):
 
     Args:
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type: ClassVar[str]
 
-    def __init__(self, external_id: str) -> None:
+    def __init__(
+        self,
+        external_id: str,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
         self.external_id = external_id
+        self.name = name
+        self.description = description
+        self.metadata = metadata
 
     @classmethod
     @abstractmethod
@@ -99,7 +124,7 @@ class Source(WriteableCogniteResource[T_WriteClass], ABC):
         return output
 
 
-class SourceUpdate(CogniteUpdate, ABC):
+class SourceUpdate(_NameDescriptionMetadataUpdate, ABC):
     _type: ClassVar[str]
 
     def __init__(self, external_id: str) -> None:
@@ -139,9 +164,13 @@ class EventHubSourceWrite(SourceWrite):
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
         host (str): URL of the event hub consumer endpoint.
         event_hub_name (str): Name of the event hub
-        key_name (str): The name of the Event Hub key to use.
-        key_value (str): Value of the Event Hub key to use for authentication.
+        key_name (str | None): Deprecated, use ``authentication`` with ``BasicAuthenticationWrite`` (username) instead. The name of the Event Hub key to use.
+        key_value (str | None): Deprecated, use ``authentication`` with ``BasicAuthenticationWrite`` (password) instead. Value of the Event Hub key to use for authentication.
         consumer_group (str | None): The event hub consumer group to use. Microsoft recommends having a distinct consumer group for each application consuming data from event hub. If left out, this uses the default consumer group.
+        authentication (AuthenticationWrite | None): Authentication details for the event hub. Either basic authentication (key name and key value) or client credentials.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type = "eventhub"
@@ -153,16 +182,28 @@ class EventHubSourceWrite(SourceWrite):
         external_id: str,
         host: str,
         event_hub_name: str,
-        key_name: str,
-        key_value: str,
+        key_name: str | None = None,
+        key_value: str | None = None,
         consumer_group: str | None = None,
+        authentication: AuthenticationWrite | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
+        if key_name is not None or key_value is not None:
+            warnings.warn(
+                "Setting key_name and key_value on EventHubSourceWrite is deprecated by the API. "
+                "Use authentication=BasicAuthenticationWrite(username=<key name>, password=<key value>) instead.",
+                DeprecationWarning,
+                stacklevel=2,
+            )
         self.host = host
         self.event_hub_name = event_hub_name
         self.key_name = key_name
         self.key_value = key_value
         self.consumer_group = consumer_group
+        self.authentication = authentication
 
     def as_write(self) -> SourceWrite:
         return self
@@ -173,10 +214,20 @@ class EventHubSourceWrite(SourceWrite):
             external_id=resource["externalId"],
             host=resource["host"],
             event_hub_name=resource["eventHubName"],
-            key_name=resource["keyName"],
-            key_value=resource["keyValue"],
+            key_name=resource.get("keyName"),
+            key_value=resource.get("keyValue"),
             consumer_group=resource.get("consumerGroup"),
+            authentication=AuthenticationWrite._load_if(resource.get("authentication")),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        if isinstance(self.authentication, AuthenticationWrite):
+            output["authentication"] = self.authentication.dump(camel_case)
+        return output
 
 
 class EventHubSource(Source):
@@ -190,10 +241,14 @@ class EventHubSource(Source):
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
         host (str): URL of the event hub consumer endpoint.
         event_hub_name (str): Name of the event hub
-        key_name (str | None): The name of the Event Hub key to use. Not returned for sources using `clientCredentials` authentication.
+        key_name (str | None): Deprecated, see ``authentication``. The name of the Event Hub key to use.
         created_time (int): No description.
         last_updated_time (int): No description.
         consumer_group (str | None): The event hub consumer group to use. Microsoft recommends having a distinct consumer group for each application consuming data from event hub. If left out, this uses the default consumer group.
+        authentication (Authentication | None): Authentication details for the event hub.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type = "eventhub"
@@ -207,12 +262,17 @@ class EventHubSource(Source):
         created_time: int,
         last_updated_time: int,
         consumer_group: str | None = None,
+        authentication: Authentication | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.host = host
         self.event_hub_name = event_hub_name
         self.key_name = key_name
         self.consumer_group = consumer_group
+        self.authentication = authentication
         self.created_time = created_time
         self.last_updated_time = last_updated_time
 
@@ -229,7 +289,17 @@ class EventHubSource(Source):
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
             consumer_group=resource.get("consumerGroup"),
+            authentication=Authentication._load_if(resource.get("authentication")),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        if self.authentication is not None:
+            output["authentication"] = self.authentication.dump(camel_case)
+        return output
 
 
 class EventHubSourceUpdate(SourceUpdate):
@@ -243,6 +313,10 @@ class EventHubSourceUpdate(SourceUpdate):
         def set(self, value: str | None) -> EventHubSourceUpdate:
             return self._set(value)
 
+    class _AuthenticationUpdate(CognitePrimitiveUpdate):
+        def set(self, value: AuthenticationWrite) -> EventHubSourceUpdate:
+            return self._set(value.dump())
+
     @property
     def host(self) -> _PrimitiveEventHubSourceUpdate:
         return EventHubSourceUpdate._PrimitiveEventHubSourceUpdate(self, "host")
@@ -253,15 +327,21 @@ class EventHubSourceUpdate(SourceUpdate):
 
     @property
     def key_name(self) -> _PrimitiveEventHubSourceUpdate:
+        """Deprecated by the API, use ``authentication`` instead."""
         return EventHubSourceUpdate._PrimitiveEventHubSourceUpdate(self, "keyName")
 
     @property
     def key_value(self) -> _PrimitiveEventHubSourceUpdate:
+        """Deprecated by the API, use ``authentication`` instead."""
         return EventHubSourceUpdate._PrimitiveEventHubSourceUpdate(self, "keyValue")
 
     @property
     def consumer_group(self) -> _PrimitiveNullableEventHubSourceUpdate:
         return EventHubSourceUpdate._PrimitiveNullableEventHubSourceUpdate(self, "consumerGroup")
+
+    @property
+    def authentication(self) -> _AuthenticationUpdate:
+        return EventHubSourceUpdate._AuthenticationUpdate(self, "authentication")
 
     @classmethod
     def _get_update_properties(cls, item: CogniteResource | None = None) -> list[PropertySpec]:
@@ -271,6 +351,8 @@ class EventHubSourceUpdate(SourceUpdate):
             PropertySpec("key_name", is_nullable=False),
             PropertySpec("key_value", is_nullable=False),
             PropertySpec("consumer_group", is_nullable=True),
+            PropertySpec("authentication", is_nullable=False),
+            *cls._COMMON_UPDATE_PROPERTIES,
         ]
 
 
@@ -288,8 +370,11 @@ class _MQTTSource(Source, ABC):
         use_tls: bool = False,
         ca_certificate: CACertificate | None = None,
         auth_certificate: AuthCertificate | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.host = host
         self.port = port
         self.authentication = authentication
@@ -311,6 +396,9 @@ class _MQTTSource(Source, ABC):
             auth_certificate=AuthCertificate._load_if(resource.get("authCertificate")),
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def as_write(self) -> NoReturn:
@@ -387,6 +475,7 @@ class _MQTTUpdate(SourceUpdate, ABC):
             PropertySpec("use_tls", is_nullable=False),
             PropertySpec("ca_certificate", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
             PropertySpec("auth_certificate", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
+            *cls._COMMON_UPDATE_PROPERTIES,
         ]
 
 
@@ -402,8 +491,11 @@ class _MQTTSourceWrite(SourceWrite, ABC):
         use_tls: bool = False,
         ca_certificate: CACertificateWrite | None = None,
         auth_certificate: AuthCertificateWrite | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.host = host
         self.port = port
         self.authentication = authentication
@@ -421,6 +513,9 @@ class _MQTTSourceWrite(SourceWrite, ABC):
             use_tls=resource.get("useTls", False),
             ca_certificate=CACertificateWrite._load_if(resource.get("caCertificate")),
             auth_certificate=AuthCertificateWrite._load_if(resource.get("authCertificate")),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -482,6 +577,9 @@ class KafkaSourceWrite(SourceWrite):
         use_tls (bool): If true, use TLS when connecting to the broker.
         ca_certificate (CACertificateWrite | None): Custom certificate authority certificate to let the source use a self signed certificate.
         auth_certificate (AuthCertificateWrite | None): Authentication certificate (if configured) used to authenticate to source.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type = "kafka"
@@ -494,8 +592,11 @@ class KafkaSourceWrite(SourceWrite):
         use_tls: bool = False,
         ca_certificate: CACertificateWrite | None = None,
         auth_certificate: AuthCertificateWrite | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.bootstrap_brokers = bootstrap_brokers
         self.authentication = authentication
         self.use_tls = use_tls
@@ -511,6 +612,9 @@ class KafkaSourceWrite(SourceWrite):
             use_tls=resource.get("useTls", False),
             ca_certificate=CACertificateWrite._load_if(resource.get("caCertificate")),
             auth_certificate=AuthCertificateWrite._load_if(resource.get("authCertificate")),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -543,6 +647,9 @@ class KafkaSource(Source):
         use_tls (bool): If true, use TLS when connecting to the broker.
         ca_certificate (CACertificate | None): Custom certificate authority certificate to let the source use a self signed certificate.
         auth_certificate (AuthCertificate | None): Authentication certificate (if configured) used to authenticate to source.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type = "kafka"
@@ -557,8 +664,11 @@ class KafkaSource(Source):
         use_tls: bool = False,
         ca_certificate: CACertificate | None = None,
         auth_certificate: AuthCertificate | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.bootstrap_brokers = bootstrap_brokers
         self.authentication = authentication
         self.use_tls = use_tls
@@ -578,6 +688,9 @@ class KafkaSource(Source):
             auth_certificate=AuthCertificate._load_if(resource.get("authCertificate")),
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def as_write(self) -> KafkaSourceWrite:
@@ -648,6 +761,7 @@ class KafkaSourceUpdate(SourceUpdate):
             PropertySpec("use_tls", is_nullable=False),
             PropertySpec("ca_certificate", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
             PropertySpec("auth_certificate", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
+            *cls._COMMON_UPDATE_PROPERTIES,
         ]
 
 
@@ -665,6 +779,10 @@ class RestSourceWrite(SourceWrite):
         port (int | None): Port on server to connect to. Uses default ports based on the scheme if omitted.
         ca_certificate (CACertificateWrite | None): Custom certificate authority certificate to let the source use a self signed certificate.
         authentication (AuthenticationWrite | None): Authentication details for source.
+        auth_certificate (AuthCertificateWrite | None): Authentication certificate (if configured) used to authenticate to source.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type = "rest"
@@ -677,13 +795,18 @@ class RestSourceWrite(SourceWrite):
         port: int | None = None,
         ca_certificate: CACertificateWrite | None = None,
         authentication: AuthenticationWrite | None = None,
+        auth_certificate: AuthCertificateWrite | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.host = host
         self.scheme = scheme
         self.port = port
         self.ca_certificate = ca_certificate
         self.authentication = authentication
+        self.auth_certificate = auth_certificate
 
     @classmethod
     def _load_source(cls, resource: dict[str, Any]) -> Self:
@@ -694,6 +817,10 @@ class RestSourceWrite(SourceWrite):
             port=resource.get("port"),
             ca_certificate=CACertificateWrite._load_if(resource.get("caCertificate")),
             authentication=AuthenticationWrite._load_if(resource.get("authentication")),
+            auth_certificate=AuthCertificateWrite._load_if(resource.get("authCertificate")),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
         if "scheme" in resource:
             args["scheme"] = resource["scheme"]
@@ -706,6 +833,8 @@ class RestSourceWrite(SourceWrite):
             output["caCertificate" if camel_case else "ca_certificate"] = self.ca_certificate.dump(camel_case)
         if isinstance(self.authentication, AuthenticationWrite):
             output["authentication"] = self.authentication.dump(camel_case)
+        if isinstance(self.auth_certificate, AuthCertificateWrite):
+            output["authCertificate" if camel_case else "auth_certificate"] = self.auth_certificate.dump(camel_case)
         return output
 
 
@@ -725,6 +854,10 @@ class RestSource(Source):
         port (int | None): Port on server to connect to. Uses default ports based on the scheme if omitted.
         ca_certificate (CACertificate | None): Custom certificate authority certificate to let the source use a self signed certificate.
         authentication (Authentication | None): Authentication details for source.
+        auth_certificate (AuthCertificate | None): Authentication certificate (if configured) used to authenticate to source.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     _type = "rest"
@@ -739,13 +872,18 @@ class RestSource(Source):
         port: int | None = None,
         ca_certificate: CACertificate | None = None,
         authentication: Authentication | None = None,
+        auth_certificate: AuthCertificate | None = None,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id)
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
         self.host = host
         self.scheme = scheme
         self.port = port
         self.ca_certificate = ca_certificate
         self.authentication = authentication
+        self.auth_certificate = auth_certificate
         self.created_time = created_time
         self.last_updated_time = last_updated_time
 
@@ -760,6 +898,10 @@ class RestSource(Source):
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
             authentication=Authentication._load_if(resource.get("authentication")),
+            auth_certificate=AuthCertificate._load_if(resource.get("authCertificate")),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def as_write(self) -> RestSourceWrite:
@@ -771,6 +913,8 @@ class RestSource(Source):
             output["caCertificate" if camel_case else "ca_certificate"] = self.ca_certificate.dump(camel_case)
         if self.authentication is not None:
             output["authentication"] = self.authentication.dump(camel_case)
+        if self.auth_certificate is not None:
+            output["authCertificate" if camel_case else "auth_certificate"] = self.auth_certificate.dump(camel_case)
         return output
 
 
@@ -797,6 +941,10 @@ class RestSourceUpdate(SourceUpdate):
         def set(self, value: Authentication | None) -> RestSourceUpdate:
             return self._set(value.dump() if value else None)
 
+    class _AuthCertificateUpdate(CognitePrimitiveUpdate):
+        def set(self, value: AuthCertificate | None) -> RestSourceUpdate:
+            return self._set(value.dump() if value else None)
+
     @property
     def host(self) -> _HostUpdate:
         return RestSourceUpdate._HostUpdate(self, "host")
@@ -817,6 +965,10 @@ class RestSourceUpdate(SourceUpdate):
     def authentication(self) -> _AuthenticationUpdate:
         return RestSourceUpdate._AuthenticationUpdate(self, "authentication")
 
+    @property
+    def auth_certificate(self) -> _AuthCertificateUpdate:
+        return RestSourceUpdate._AuthCertificateUpdate(self, "authCertificate")
+
     @classmethod
     def _get_update_properties(cls, item: CogniteResource | None = None) -> list[PropertySpec]:
         return [
@@ -825,7 +977,140 @@ class RestSourceUpdate(SourceUpdate):
             PropertySpec("port", is_nullable=False),
             PropertySpec("ca_certificate", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
             PropertySpec("authentication", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
+            PropertySpec("auth_certificate", is_nullable=True, is_object=True, is_explicit_nullable_object=True),
+            *cls._COMMON_UPDATE_PROPERTIES,
         ]
+
+
+class MQTTBrokerSourceWrite(SourceWrite):
+    """A source that lets clients publish data to an MQTT broker hosted in CDF. CDF generates the
+    host, port and credentials clients use to connect, which are returned on the read format of the source.
+
+    This is the write/request format of the source resource.
+
+    Args:
+        external_id (str): The external ID provided by the client. Must be unique for the resource type.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
+    """
+
+    _type = "mqtt_broker"
+
+    @classmethod
+    def _load_source(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            external_id=resource["externalId"],
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
+        )
+
+
+@dataclass
+class MQTTBrokerAuthentication(CogniteResource):
+    """Credentials for connecting to an MQTT broker hosted in CDF.
+
+    Args:
+        username (str): Username to use when connecting to the MQTT broker in CDF.
+        password (str | None): Password to use when connecting to the MQTT broker in CDF. Only returned when the source is created, or when the password is reset.
+    """
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"password"})
+
+    username: str
+    password: str | None = field(default=None, repr=False)
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(username=resource["username"], password=resource.get("password"))
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        return {"type": "basic", **super().dump(camel_case)}
+
+
+class MQTTBrokerSource(Source):
+    """A source that lets clients publish data to an MQTT broker hosted in CDF.
+
+    This is the read/response format of the source resource.
+
+    Args:
+        external_id (str): The external ID provided by the client. Must be unique for the resource type.
+        host (str): Hostname of the MQTT broker in CDF. Clients should connect to this host.
+        port (int): Port number of the MQTT broker in CDF. Clients should connect to this port.
+        authentication (MQTTBrokerAuthentication): Credentials to use when connecting to the MQTT broker in CDF.
+        created_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        last_updated_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        name (str | None): Human readable name of the source.
+        description (str | None): Description of the source.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
+    """
+
+    _type = "mqtt_broker"
+
+    def __init__(
+        self,
+        external_id: str,
+        host: str,
+        port: int,
+        authentication: MQTTBrokerAuthentication,
+        created_time: int,
+        last_updated_time: int,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
+        super().__init__(external_id, name=name, description=description, metadata=metadata)
+        self.host = host
+        self.port = port
+        self.authentication = authentication
+        self.created_time = created_time
+        self.last_updated_time = last_updated_time
+
+    @classmethod
+    def _load_source(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            external_id=resource["externalId"],
+            host=resource["host"],
+            port=resource["port"],
+            authentication=MQTTBrokerAuthentication._load(resource["authentication"]),
+            created_time=resource["createdTime"],
+            last_updated_time=resource["lastUpdatedTime"],
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
+        )
+
+    def as_write(self) -> MQTTBrokerSourceWrite:
+        return MQTTBrokerSourceWrite(
+            external_id=self.external_id,
+            name=self.name,
+            description=self.description,
+            metadata=self.metadata,
+        )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        output["authentication"] = self.authentication.dump(camel_case)
+        return output
+
+
+class MQTTBrokerSourceUpdate(SourceUpdate):
+    _type = "mqtt_broker"
+
+    def reset_password(self) -> MQTTBrokerSourceUpdate:
+        """Generate a new password for connecting to the MQTT broker. Connected clients are disconnected shortly after.
+        The new password is returned in the response.
+
+        Returns:
+            MQTTBrokerSourceUpdate: The update object, for chaining.
+        """
+        self._update_object["password"] = {"reset": True}
+        return self
+
+    @classmethod
+    def _get_update_properties(cls, item: CogniteResource | None = None) -> list[PropertySpec]:
+        return list(cls._COMMON_UPDATE_PROPERTIES)
 
 
 @dataclass
@@ -916,8 +1201,10 @@ class RESTClientCredentialsAuthenticationWrite(AuthenticationWrite):
     client_id: str
     client_secret: str = field(repr=False)
     token_url: str
-    scopes: str | None
-    default_expires_in: str | None
+    scopes: str | None = None
+    default_expires_in: int | None = None
+    audience: str | None = None
+    resource: str | None = None
 
     @classmethod
     def _load_authentication(cls, resource: dict[str, Any]) -> Self:
@@ -927,7 +1214,37 @@ class RESTClientCredentialsAuthenticationWrite(AuthenticationWrite):
             token_url=resource["tokenUrl"],
             scopes=resource.get("scopes"),
             default_expires_in=resource.get("defaultExpiresIn"),
+            audience=resource.get("audience"),
+            resource=resource.get("resource"),
         )
+
+
+@dataclass
+class ScramSha256AuthenticationWrite(AuthenticationWrite):
+    _type = "scramSha256"
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"password"})
+
+    username: str
+    password: str = field(repr=False)
+
+    @classmethod
+    def _load_authentication(cls, resource: dict[str, Any]) -> Self:
+        return cls(username=resource["username"], password=resource["password"])
+
+
+@dataclass
+class ScramSha512AuthenticationWrite(AuthenticationWrite):
+    _type = "scramSha512"
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"password"})
+
+    username: str
+    password: str = field(repr=False)
+
+    @classmethod
+    def _load_authentication(cls, resource: dict[str, Any]) -> Self:
+        return cls(username=resource["username"], password=resource["password"])
 
 
 @dataclass
@@ -1025,8 +1342,10 @@ class RESTClientCredentialsAuthentication(Authentication):
     _type = "clientCredentials"
     client_id: str
     tokenUrl: str
-    scopes: str | None
-    defaultExpiresIn: str | None
+    scopes: str | None = None
+    defaultExpiresIn: int | None = None
+    audience: str | None = None
+    resource: str | None = None
 
     @classmethod
     def _load_authentication(cls, resource: dict[str, Any]) -> Self:
@@ -1035,7 +1354,29 @@ class RESTClientCredentialsAuthentication(Authentication):
             tokenUrl=resource["tokenUrl"],
             scopes=resource.get("scopes"),
             defaultExpiresIn=resource.get("defaultExpiresIn"),
+            audience=resource.get("audience"),
+            resource=resource.get("resource"),
         )
+
+
+@dataclass
+class ScramSha256Authentication(Authentication):
+    _type = "scramSha256"
+    username: str
+
+    @classmethod
+    def _load_authentication(cls, resource: dict[str, Any]) -> Self:
+        return cls(username=resource["username"])
+
+
+@dataclass
+class ScramSha512Authentication(Authentication):
+    _type = "scramSha512"
+    username: str
+
+    @classmethod
+    def _load_authentication(cls, resource: dict[str, Any]) -> Self:
+        return cls(username=resource["username"])
 
 
 @dataclass

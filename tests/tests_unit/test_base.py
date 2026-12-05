@@ -944,17 +944,13 @@ class TestCogniteUpdate:
     @pytest.mark.parametrize("cognite_update_subclass", all_concrete_subclasses(CogniteUpdate))
     def test_correct_implementation_get_update_properties(self, cognite_update_subclass: type[CogniteUpdate]) -> None:
         expected = sorted(
-            key
-            for key, value in cognite_update_subclass.__dict__.items()
-            if not key.startswith("_") and isinstance(value, property)
-        )
-        if not expected:
-            # Check parent class if there are no attributes in the subclass
-            expected = sorted(
+            {
                 key
-                for key, value in cognite_update_subclass.__bases__[0].__dict__.items()
+                for cls in cognite_update_subclass.__mro__[: cognite_update_subclass.__mro__.index(CogniteUpdate)]
+                for key, value in cls.__dict__.items()
                 if not key.startswith("_") and isinstance(value, property)
-            )
+            }
+        )
         # Exceptions from the rule:
         if cognite_update_subclass is SequenceUpdate:
             expected.remove("columns")

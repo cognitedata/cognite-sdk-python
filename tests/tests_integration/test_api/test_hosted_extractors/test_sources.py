@@ -11,6 +11,7 @@ from cognite.client.data_classes.hosted_extractors import (
     MQTT5SourceWrite,
     SourceList,
 )
+from cognite.client.data_classes.hosted_extractors.sources import BasicAuthenticationWrite
 from cognite.client.utils._text import random_string
 from tests.tests_integration.test_api.test_hosted_extractors.conftest import (
     HUB_SOURCE_PREFIX,
@@ -25,8 +26,7 @@ def one_event_hub_source(cognite_client: CogniteClient, os_and_py_version: str) 
     my_hub = EventHubSourceWrite(
         external_id=f"{HUB_SOURCE_PREFIX}{os_and_py_version}",
         host="myHost",
-        key_name="myKeyName",
-        key_value="myKey",
+        authentication=BasicAuthenticationWrite(username="myKeyName", password="myKey"),
         event_hub_name="myEventHub",
     )
     retrieved = cognite_client.hosted_extractors.sources.retrieve([my_hub.external_id], ignore_unknown_ids=True)
@@ -40,8 +40,7 @@ class TestSources:
         my_hub = EventHubSourceWrite(
             external_id=f"{HUB_SOURCE_PREFIX}{random_string(10)}",
             host="myHost",
-            key_name="myKeyName",
-            key_value="myKey",
+            authentication=BasicAuthenticationWrite(username="myKeyName", password="myKey"),
             event_hub_name="myEventHub",
         )
         created = cognite_client.hosted_extractors.sources.create(my_hub)
@@ -103,8 +102,7 @@ class TestSources:
         my_hub = EventHubSourceWrite(
             external_id=f"{UPDATE_SOURCE_PREFIX}{random_string(10)}",
             host="myHost",
-            key_name="myKeyName",
-            key_value="myKey",
+            authentication=BasicAuthenticationWrite(username="myKeyName", password="myKey"),
             event_hub_name="myEventHub",
         )
         created = cognite_client.hosted_extractors.sources.create(my_hub)
@@ -112,8 +110,7 @@ class TestSources:
             my_new_hub = EventHubSourceWrite(
                 external_id=get_or_raise(created.external_id),
                 host="updatedHost",
-                key_name="updatedKeyName",
-                key_value="updatedKey",
+                authentication=BasicAuthenticationWrite(username="updatedKeyName", password="updatedKey"),
                 event_hub_name="updatedEventHub",
             )
 
