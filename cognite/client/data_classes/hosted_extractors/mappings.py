@@ -8,13 +8,13 @@ from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
     CogniteResource,
     CogniteResourceList,
-    CogniteUpdate,
     ExternalIDTransformerMixin,
     PropertySpec,
     UnknownCogniteResource,
     WriteableCogniteResource,
     WriteableCogniteResourceList,
 )
+from cognite.client.data_classes.hosted_extractors._common import _NameDescriptionMetadataUpdate
 
 
 @dataclass
@@ -121,10 +121,21 @@ class JSONInput(InputMapping):
 
 
 class _MappingCore(WriteableCogniteResource["MappingWrite"]):
-    def __init__(self, external_id: str, mapping: CustomMapping, published: bool) -> None:
+    def __init__(
+        self,
+        external_id: str,
+        mapping: CustomMapping,
+        published: bool,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
+    ) -> None:
         self.external_id = external_id
         self.mapping = mapping
         self.published = published
+        self.name = name
+        self.description = description
+        self.metadata = metadata
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
         output = super().dump(camel_case)
@@ -143,6 +154,9 @@ class MappingWrite(_MappingCore):
         mapping (CustomMapping): The custom mapping.
         published (bool): Whether this mapping is published and should be available to be used in jobs.
         input (InputMapping | Literal['csv', 'json', 'xml']): The input mapping. Defaults to 'json'
+        name (str | None): Human readable name of the mapping.
+        description (str | None): Description of the mapping.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value. Limits: Maximum length of key is 32, value 512 characters, up to 16 key-value pairs. Maximum size of entire metadata is 4096 bytes.
     """
 
     def __init__(
@@ -151,8 +165,18 @@ class MappingWrite(_MappingCore):
         mapping: CustomMapping,
         published: bool,
         input: InputMapping | Literal["csv", "json", "xml"] = "json",
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id=external_id, mapping=mapping, published=published)
+        super().__init__(
+            external_id=external_id,
+            mapping=mapping,
+            published=published,
+            name=name,
+            description=description,
+            metadata=metadata,
+        )
         self.input: InputMapping
         if isinstance(input, str) and input in _INPUTMAPPING_CLASS_BY_TYPE:
             self.input = _INPUTMAPPING_CLASS_BY_TYPE[input]()
@@ -168,6 +192,9 @@ class MappingWrite(_MappingCore):
             mapping=CustomMapping._load(resource["mapping"]),
             published=resource["published"],
             input=InputMapping._load(resource["input"]) if "input" in resource else JSONInput(),
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def as_write(self) -> MappingWrite:
@@ -193,6 +220,9 @@ class Mapping(_MappingCore):
         input (InputMapping): The input mapping.
         created_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
         last_updated_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        name (str | None): Human readable name of the mapping.
+        description (str | None): Description of the mapping.
+        metadata (dict[str, str] | None): Custom, application specific metadata. String key -> String value.
     """
 
     def __init__(
@@ -203,8 +233,18 @@ class Mapping(_MappingCore):
         input: InputMapping,
         created_time: int,
         last_updated_time: int,
+        name: str | None = None,
+        description: str | None = None,
+        metadata: dict[str, str] | None = None,
     ) -> None:
-        super().__init__(external_id=external_id, mapping=mapping, published=published)
+        super().__init__(
+            external_id=external_id,
+            mapping=mapping,
+            published=published,
+            name=name,
+            description=description,
+            metadata=metadata,
+        )
         self.input = input
         self.created_time = created_time
         self.last_updated_time = last_updated_time
@@ -218,11 +258,20 @@ class Mapping(_MappingCore):
             input=InputMapping._load(resource["input"]),
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
+            name=resource.get("name"),
+            description=resource.get("description"),
+            metadata=resource.get("metadata"),
         )
 
     def as_write(self) -> MappingWrite:
         return MappingWrite(
-            external_id=self.external_id, mapping=self.mapping, published=self.published, input=self.input
+            external_id=self.external_id,
+            mapping=self.mapping,
+            published=self.published,
+            input=self.input,
+            name=self.name,
+            description=self.description,
+            metadata=self.metadata,
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -242,7 +291,7 @@ class MappingList(WriteableCogniteResourceList[MappingWrite, Mapping], ExternalI
         return MappingWriteList([mapping.as_write() for mapping in self.data])
 
 
-class MappingUpdate(CogniteUpdate):
+class MappingUpdate(_NameDescriptionMetadataUpdate):
     def __init__(self, external_id: str) -> None:
         super().__init__(external_id=external_id)
 
@@ -276,6 +325,7 @@ class MappingUpdate(CogniteUpdate):
             PropertySpec("mapping", is_nullable=False),
             PropertySpec("input", is_nullable=True),
             PropertySpec("published", is_nullable=False),
+            *cls._COMMON_UPDATE_PROPERTIES,
         ]
 
 
