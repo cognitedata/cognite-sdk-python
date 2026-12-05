@@ -858,6 +858,45 @@ class TestFilesAPI:
 
         assert exc_info.value.code == 400
 
+    @pytest.mark.parametrize("method", ["upload_bytes", "upload", "upload_content"])
+    def test_upload_content_encoding(
+        self,
+        method: str,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        example_file: dict[str, Any],
+        httpx2_mock: HTTPXMock,
+        request: pytest.FixtureRequest,
+        tmp_path: Path,
+    ) -> None:
+        path = tmp_path / "data.gz"
+        path.write_bytes(b"compressed")
+        match method:
+            case "upload_bytes":
+                request.getfixturevalue("mock_upload_bytes_response")
+                cognite_client.files.upload_bytes(b"compressed", name="bla", content_encoding="gzip")
+                assert httpx2_mock.get_requests()[1].headers["Content-Encoding"] == "gzip"
+                return
+            case "upload":
+                request.getfixturevalue("mock_file_upload_response")
+                cognite_client.files.upload(path, content_encoding="gzip")
+            case "upload_content":
+                httpx2_mock.add_response(
+                    method="POST",
+                    url=re.compile(re.escape(get_url(async_client.files) + "/files/multiuploadlink") + r"\?.*"),
+                    json={"items": [{**example_file, "uploadUrls": ["https://upload.here/part0"], "uploadId": "x"}]},
+                )
+                httpx2_mock.add_response(method="PUT", url="https://upload.here/part0")
+                httpx2_mock.add_response(
+                    method="POST", url=get_url(async_client.files) + "/files/completemultipartupload", json={}
+                )
+                cognite_client.files.upload_content(path, external_id="abc", content_encoding="gzip")
+
+        # Multipart: the encoding is set when initiating the upload, not per part:
+        init_body = jsgz_load(httpx2_mock.get_requests()[0].content)
+        assert init_body.get("contentEncoding", init_body.get("items", [{}])[0].get("contentEncoding")) == "gzip"
+        assert "Content-Encoding" not in httpx2_mock.get_requests()[1].headers
+
     def test_upload_content_part_400_raises_file_upload_error(
         self,
         cognite_client: CogniteClient,

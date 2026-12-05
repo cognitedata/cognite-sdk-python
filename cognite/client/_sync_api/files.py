@@ -29,6 +29,7 @@ from cognite.client.data_classes import (
     TimestampRange,
 )
 from cognite.client.data_classes.data_modeling import NodeId
+from cognite.client.data_classes.files import FileContentEncoding
 from cognite.client.utils._async_helpers import SyncIterator, run_sync
 from cognite.client.utils.useful_types import SequenceNotStr
 
@@ -451,7 +452,11 @@ class SyncFilesAPI(SyncAPIClient):
         return run_sync(self.__async_client.files.search(name=name, filter=filter, limit=limit))
 
     def upload_content(
-        self, path: Path | str, external_id: str | None = None, instance_id: NodeId | tuple[str, str] | None = None
+        self,
+        path: Path | str,
+        external_id: str | None = None,
+        instance_id: NodeId | tuple[str, str] | None = None,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         """
         `Upload file content <https://api-docs.cognite.com/20230101/tag/Files/operation/getMultiPartUploadLink>`_
@@ -465,6 +470,7 @@ class SyncFilesAPI(SyncAPIClient):
             path (Path | str): Local file path.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             instance_id (NodeId | tuple[str, str] | None): Instance ID of the file (CogniteFile).
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata: No description.
@@ -485,7 +491,9 @@ class SyncFilesAPI(SyncAPIClient):
                 ... )
         """
         return run_sync(
-            self.__async_client.files.upload_content(path=path, external_id=external_id, instance_id=instance_id)
+            self.__async_client.files.upload_content(
+                path=path, external_id=external_id, instance_id=instance_id, content_encoding=content_encoding
+            )
         )
 
     def upload(
@@ -506,6 +514,7 @@ class SyncFilesAPI(SyncAPIClient):
         security_categories: Sequence[int] | None = None,
         recursive: bool = False,
         overwrite: bool = False,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata | FileMetadataList:
         """
         `Upload a file or directory <https://api-docs.cognite.com/20230101/tag/Files/operation/initMultiPartUpload>`_
@@ -534,6 +543,7 @@ class SyncFilesAPI(SyncAPIClient):
             security_categories (Sequence[int] | None): Security categories to attach to this file.
             recursive (bool): If path is a directory, upload all contained files recursively.
             overwrite (bool): If 'overwrite' is set to true, and the POST body content specifies a 'externalId' field, fields for the file found for externalId can be overwritten. The default setting is false. If metadata is included in the request body, all of the original metadata will be overwritten. The actual file will be overwritten after successful upload. If there is no successful upload, the current file contents will be kept. File-Asset mappings only change if explicitly stated in the assetIds field of the POST json body. Do not set assetIds in request body if you want to keep the current file-asset mappings.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. If path is a directory, the encoding applies to all files. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata | FileMetadataList: The file metadata of the uploaded file(s).
@@ -596,6 +606,7 @@ class SyncFilesAPI(SyncAPIClient):
                 security_categories=security_categories,
                 recursive=recursive,
                 overwrite=overwrite,
+                content_encoding=content_encoding,
             )
         )
 
@@ -604,6 +615,7 @@ class SyncFilesAPI(SyncAPIClient):
         content: str | bytes | BinaryIO,
         external_id: str | None = None,
         instance_id: NodeId | tuple[str, str] | None = None,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         """
         Upload bytes or string (UTF-8 assumed).
@@ -614,6 +626,7 @@ class SyncFilesAPI(SyncAPIClient):
             content (str | bytes | BinaryIO): The content to upload.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             instance_id (NodeId | tuple[str, str] | None): Instance ID of the file.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata: No description.
@@ -636,10 +649,19 @@ class SyncFilesAPI(SyncAPIClient):
             ...or by using external_id:
 
                 >>> res = client.files.upload_content_bytes(b"some content", external_id="my_file_xid")
+
+            Upload gzip-compressed content. Downloads of the file get a 'Content-Encoding: gzip' header:
+
+                >>> import gzip
+                >>> res = client.files.upload_content_bytes(
+                ...     gzip.compress(b"some content"),
+                ...     external_id="my_file_xid",
+                ...     content_encoding="gzip",
+                ... )
         """
         return run_sync(
             self.__async_client.files.upload_content_bytes(
-                content=content, external_id=external_id, instance_id=instance_id
+                content=content, external_id=external_id, instance_id=instance_id, content_encoding=content_encoding
             )
         )
 
@@ -660,6 +682,7 @@ class SyncFilesAPI(SyncAPIClient):
         source_modified_time: int | None = None,
         security_categories: Sequence[int] | None = None,
         overwrite: bool = False,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMetadata:
         """
         Upload bytes or string.
@@ -684,6 +707,7 @@ class SyncFilesAPI(SyncAPIClient):
             source_modified_time (int | None): The timestamp for when the file was last modified in the source system.
             security_categories (Sequence[int] | None): Security categories to attach to this file.
             overwrite (bool): If 'overwrite' is set to true, and the POST body content specifies a 'externalId' field, fields for the file found for externalId can be overwritten. The default setting is false. If metadata is included in the request body, all of the original metadata will be overwritten. The actual file will be overwritten after successful upload. If there is no successful upload, the current file contents will be kept. File-Asset mappings only change if explicitly stated in the assetIds field of the POST json body. Do not set assetIds in request body if you want to keep the current file-asset mappings.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Returns:
             FileMetadata: The metadata of the uploaded file.
@@ -714,6 +738,7 @@ class SyncFilesAPI(SyncAPIClient):
                 source_modified_time=source_modified_time,
                 security_categories=security_categories,
                 overwrite=overwrite,
+                content_encoding=content_encoding,
             )
         )
 
@@ -804,7 +829,11 @@ class SyncFilesAPI(SyncAPIClient):
         )
 
     def multipart_upload_content_session(
-        self, parts: int, external_id: str | None = None, instance_id: NodeId | tuple[str, str] | None = None
+        self,
+        parts: int,
+        external_id: str | None = None,
+        instance_id: NodeId | tuple[str, str] | None = None,
+        content_encoding: FileContentEncoding | None = None,
     ) -> FileMultipartUploadSession:
         """
         Begin uploading a file in multiple parts whose metadata is already created in CDF.
@@ -823,6 +852,7 @@ class SyncFilesAPI(SyncAPIClient):
             parts (int): The number of parts to upload, must be between 1 and 250.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             instance_id (NodeId | tuple[str, str] | None): Instance ID of the file.
+            content_encoding (FileContentEncoding | None): The encoding the full file content is already compressed with, e.g. 'gzip'. Compress the whole file first, then upload byte ranges of the compressed content as the parts. The SDK does not compress the content for you.
 
         Returns:
             FileMultipartUploadSession: Object containing metadata about the created file, and information needed to upload the file content. Use this object to manage the file upload, and `exit` it once all parts are uploaded.
@@ -844,7 +874,7 @@ class SyncFilesAPI(SyncAPIClient):
         """
         return run_sync(
             self.__async_client.files.multipart_upload_content_session(
-                parts=parts, external_id=external_id, instance_id=instance_id
+                parts=parts, external_id=external_id, instance_id=instance_id, content_encoding=content_encoding
             )
         )
 

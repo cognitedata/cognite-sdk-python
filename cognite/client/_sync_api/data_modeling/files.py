@@ -17,6 +17,7 @@ from cognite.client._sync_api_client import SyncAPIClient
 from cognite.client.data_classes.data_modeling.ids import NodeId, ViewId
 from cognite.client.data_classes.data_modeling.instances import InstanceSort, Node, NodeApply, NodeList
 from cognite.client.data_classes.data_modeling.views import View
+from cognite.client.data_classes.files import FileContentEncoding
 from cognite.client.data_classes.filters import Filter
 from cognite.client.utils._async_helpers import run_sync
 from cognite.client.utils.useful_types import SequenceNotStr
@@ -156,7 +157,7 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
         """
         return run_sync(self.__async_client.data_modeling.files.download_bytes(node_id=node_id))
 
-    def upload(self, path: Path, node: NodeApply) -> None:
+    def upload(self, path: Path, node: NodeApply, content_encoding: FileContentEncoding | None = None) -> None:
         """
         `Create a file node and upload content in one step <https://api-docs.cognite.com/20230101/tag/Files/operation/getUploadLink>`_.
 
@@ -165,6 +166,7 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
         Args:
             path (Path): Path to the file to upload.
             node (NodeApply): The file node to apply before uploading.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -184,9 +186,13 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
                 ...     ),
                 ... )
         """
-        return run_sync(self.__async_client.data_modeling.files.upload(path=path, node=node))
+        return run_sync(
+            self.__async_client.data_modeling.files.upload(path=path, node=node, content_encoding=content_encoding)
+        )
 
-    def upload_bytes(self, content: str | bytes | BinaryIO, node: NodeApply) -> None:
+    def upload_bytes(
+        self, content: str | bytes | BinaryIO, node: NodeApply, content_encoding: FileContentEncoding | None = None
+    ) -> None:
         """
         Create a file node and upload in-memory content in one step.
 
@@ -195,6 +201,7 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
         Args:
             content (str | bytes | BinaryIO): The content to upload.
             node (NodeApply): The file node to apply before uploading.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -213,15 +220,22 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
                 ...     ),
                 ... )
         """
-        return run_sync(self.__async_client.data_modeling.files.upload_bytes(content=content, node=node))
+        return run_sync(
+            self.__async_client.data_modeling.files.upload_bytes(
+                content=content, node=node, content_encoding=content_encoding
+            )
+        )
 
-    def upload_content(self, path: Path, node_id: NodeId | tuple[str, str]) -> None:
+    def upload_content(
+        self, path: Path, node_id: NodeId | tuple[str, str], content_encoding: FileContentEncoding | None = None
+    ) -> None:
         """
         `Upload content to an existing file node by instance ID <https://api-docs.cognite.com/20230101/tag/Files/operation/getUploadLink>`_.
 
         Args:
             path (Path): Path to the file to upload.
             node_id (NodeId | tuple[str, str]): Instance ID of the file node.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -235,15 +249,25 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
                 ...     Path("/path/to/file.txt"), NodeId("my-space", "my-file")
                 ... )
         """
-        return run_sync(self.__async_client.data_modeling.files.upload_content(path=path, node_id=node_id))
+        return run_sync(
+            self.__async_client.data_modeling.files.upload_content(
+                path=path, node_id=node_id, content_encoding=content_encoding
+            )
+        )
 
-    def upload_content_bytes(self, content: str | bytes | BinaryIO, node_id: NodeId | tuple[str, str]) -> None:
+    def upload_content_bytes(
+        self,
+        content: str | bytes | BinaryIO,
+        node_id: NodeId | tuple[str, str],
+        content_encoding: FileContentEncoding | None = None,
+    ) -> None:
         """
         Upload bytes or string content to an existing file node by instance ID.
 
         Args:
             content (str | bytes | BinaryIO): The content to upload.
             node_id (NodeId | tuple[str, str]): Instance ID of the file node.
+            content_encoding (FileContentEncoding | None): The encoding the content is already compressed with, e.g. 'gzip'. The SDK does not compress the content for you. Downloads of the file get a matching 'Content-Encoding' header.
 
         Examples:
 
@@ -256,7 +280,11 @@ class SyncDataModelingFilesAPI(SyncAPIClient):
                 ...     b"some content", NodeId("my-space", "my-file")
                 ... )
         """
-        return run_sync(self.__async_client.data_modeling.files.upload_content_bytes(content=content, node_id=node_id))
+        return run_sync(
+            self.__async_client.data_modeling.files.upload_content_bytes(
+                content=content, node_id=node_id, content_encoding=content_encoding
+            )
+        )
 
     @overload
     def retrieve(
