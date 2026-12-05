@@ -5,6 +5,7 @@ import textwrap
 
 import pytest
 
+from cognite.client.data_classes.hosted_extractors.mappings import Mapping
 from cognite.client.data_classes.hosted_extractors.sources import (
     _SOURCE_CLASS_BY_TYPE,
     _SOURCE_UPDATE_BY_TYPE,
@@ -147,3 +148,50 @@ def test_source_update_properties_match(source_type: str, source_write_class: ty
     update_properties = [property_spec.name for property_spec in source_update_cls._get_update_properties(None)]
 
     assert set(write_properties) == set(update_properties)
+
+
+@pytest.mark.parametrize(
+    "resource_cls, raw",
+    [
+        pytest.param(
+            Source,
+            {
+                "type": "kafka",
+                "externalId": "kafka-cc-no-scopes",
+                "bootstrapBrokers": [{"host": "broker", "port": 9092}],
+                "authentication": {"type": "clientCredentials", "clientId": "x", "tokenUrl": "https://idp/token"},
+                "createdTime": 1,
+                "lastUpdatedTime": 1,
+            },
+            id="client credentials without scopes",
+        ),
+        pytest.param(
+            Source,
+            {
+                "type": "eventhub",
+                "externalId": "eventhub-cc",
+                "host": "myhub.servicebus.windows.net",
+                "eventHubName": "hub",
+                "authentication": {"type": "clientCredentials", "clientId": "x", "tokenUrl": "https://idp/token"},
+                "createdTime": 1,
+                "lastUpdatedTime": 1,
+            },
+            id="eventhub without keyName",
+        ),
+        pytest.param(
+            Mapping,
+            {
+                "externalId": "protobuf-mapping",
+                "mapping": {"expression": "input"},
+                "published": False,
+                "input": {"type": "protobuf", "messageName": "Msg", "files": [{"fileName": "msg.proto"}]},
+                "createdTime": 1,
+                "lastUpdatedTime": 1,
+            },
+            id="protobuf files without content",
+        ),
+    ],
+)
+def test_load_api_responses_omitting_optional_fields(resource_cls: type[Source] | type[Mapping], raw: dict) -> None:
+    # Payloads are shaped like actual API responses, where fields optional in the API spec are left out
+    assert resource_cls._load(raw).external_id == raw["externalId"]
