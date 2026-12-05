@@ -6,6 +6,9 @@ This file is auto-generated from the Async API modules, - do not edit manually!
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import overload
+
 from cognite.client import AsyncCogniteClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client._sync_api_client import SyncAPIClient
@@ -72,19 +75,42 @@ class SyncFunctionCallsAPI(SyncAPIClient):
             )
         )
 
+    @overload
     def retrieve(
-        self, call_id: int, function_id: int | None = None, function_external_id: str | None = None
-    ) -> FunctionCall | None:
+        self,
+        call_id: int,
+        function_id: int | None = None,
+        function_external_id: str | None = None,
+        ignore_unknown_ids: bool = False,
+    ) -> FunctionCall | None: ...
+
+    @overload
+    def retrieve(
+        self,
+        call_id: Sequence[int],
+        function_id: int | None = None,
+        function_external_id: str | None = None,
+        ignore_unknown_ids: bool = False,
+    ) -> FunctionCallList: ...
+
+    def retrieve(
+        self,
+        call_id: int | Sequence[int],
+        function_id: int | None = None,
+        function_external_id: str | None = None,
+        ignore_unknown_ids: bool = False,
+    ) -> FunctionCall | FunctionCallList | None:
         """
-        `Retrieve a single function call by id <https://api-docs.cognite.com/20230101/tag/Function-calls/operation/byIdsFunctionCalls>`_.
+        `Retrieve one or more function calls by id <https://api-docs.cognite.com/20230101/tag/Function-calls/operation/byIdsFunctionCalls>`_.
 
         Args:
-            call_id (int): ID of the call.
-            function_id (int | None): ID of the function on which the call was made.
-            function_external_id (str | None): External ID of the function on which the call was made.
+            call_id (int | Sequence[int]): ID or list of IDs of the calls.
+            function_id (int | None): ID of the function on which the call(s) were made.
+            function_external_id (str | None): External ID of the function on which the call(s) were made.
+            ignore_unknown_ids (bool): Ignore call IDs that are not found rather than throw an exception. Only used when retrieving multiple calls.
 
         Returns:
-            FunctionCall | None: Requested function call or None if either call ID or function identifier is not found.
+            FunctionCall | FunctionCallList | None: The requested function call(s). For a single ID, None if either the call ID or the function identifier is not found.
 
         Examples:
 
@@ -95,6 +121,10 @@ class SyncFunctionCallsAPI(SyncAPIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> call = client.functions.calls.retrieve(call_id=2, function_id=1)
 
+            Retrieve multiple function calls:
+
+                >>> calls = client.functions.calls.retrieve(call_id=[2, 3], function_id=1)
+
             Retrieve function call directly on a function object:
 
                 >>> func = client.functions.retrieve(id=1)
@@ -102,7 +132,10 @@ class SyncFunctionCallsAPI(SyncAPIClient):
         """
         return run_sync(
             self.__async_client.functions.calls.retrieve(
-                call_id=call_id, function_id=function_id, function_external_id=function_external_id
+                call_id=call_id,
+                function_id=function_id,
+                function_external_id=function_external_id,
+                ignore_unknown_ids=ignore_unknown_ids,
             )
         )
 
