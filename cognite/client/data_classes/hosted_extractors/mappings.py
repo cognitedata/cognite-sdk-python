@@ -56,13 +56,13 @@ class InputMapping(CogniteResource, ABC):
 @dataclass
 class ProtoBufFile(CogniteResource):
     file_name: str
-    content: str
+    content: str | None = None  # Only set on write; the API does not return file content
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
         return cls(
             file_name=resource["fileName"],
-            content=resource["content"],
+            content=resource.get("content"),
         )
 
 
