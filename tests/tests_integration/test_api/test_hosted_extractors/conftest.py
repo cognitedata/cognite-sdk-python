@@ -14,6 +14,7 @@ from cognite.client.data_classes.hosted_extractors import (
     SessionWrite,
     Source,
 )
+from cognite.client.data_classes.hosted_extractors.sources import BasicAuthenticationWrite
 from cognite.client.utils._text import random_string
 
 HUB_SOURCE_PREFIX = "myNewHub-"
@@ -95,8 +96,7 @@ def one_event_hub_source(cognite_client: CogniteClient, os_and_py_version: str) 
     my_hub = EventHubSourceWrite(
         external_id=f"{HUB_SOURCE_PREFIX}{os_and_py_version}",
         host="myHost",
-        key_name="myKeyName",
-        key_value="myKey",
+        authentication=BasicAuthenticationWrite(username="myKeyName", password="myKey"),
         event_hub_name="myEventHub",
     )
     retrieved = cognite_client.hosted_extractors.sources.retrieve(my_hub.external_id, ignore_unknown_ids=True)

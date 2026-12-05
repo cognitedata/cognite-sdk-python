@@ -131,10 +131,16 @@ class SyncSourcesAPI(SyncAPIClient):
 
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes.hosted_extractors import EventHubSourceWrite
+                >>> from cognite.client.data_classes.hosted_extractors.sources import (
+                ...     BasicAuthenticationWrite,
+                ... )
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> source = EventHubSourceWrite(
-                ...     "my_event_hub", "http://myeventhub.com", "My EventHub", "my_key", "my_value"
+                ...     "my_event_hub",
+                ...     host="myeventhub.servicebus.windows.net",
+                ...     event_hub_name="my-event-hub",
+                ...     authentication=BasicAuthenticationWrite(username="my_key", password="my_value"),
                 ... )
                 >>> res = client.hosted_extractors.sources.create(source)
         """

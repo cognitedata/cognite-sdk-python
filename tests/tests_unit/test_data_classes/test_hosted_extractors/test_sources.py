@@ -14,6 +14,9 @@ from cognite.client.data_classes.hosted_extractors.sources import (
     AuthenticationWrite,
     BasicAuthentication,
     BasicAuthenticationWrite,
+    MQTTBrokerSource,
+    MQTTBrokerSourceUpdate,
+    MQTTBrokerSourceWrite,
     RESTClientCredentialsAuthentication,
     RESTClientCredentialsAuthenticationWrite,
     RESTHeaderAuthentication,
@@ -21,6 +24,10 @@ from cognite.client.data_classes.hosted_extractors.sources import (
     RESTQueryAuthentication,
     RESTQueryAuthenticationWrite,
     RestSourceWrite,
+    ScramSha256Authentication,
+    ScramSha256AuthenticationWrite,
+    ScramSha512Authentication,
+    ScramSha512AuthenticationWrite,
     Source,
     SourceWrite,
 )
@@ -107,6 +114,33 @@ class TestSource:
             },
             RESTClientCredentialsAuthentication,
             RESTClientCredentialsAuthenticationWrite,
+        ),
+        (
+            {
+                "source": "eventhub",
+                "externalId": "eventhub-source",
+                "host": "myhub.servicebus.windows.net",
+                "eventHubName": "hub",
+                "authentication": {"type": "basic", "username": "key-name", "password": "key-value"},
+            },
+            BasicAuthentication,
+            BasicAuthenticationWrite,
+        ),
+        *(
+            (
+                {
+                    "source": "kafka",
+                    "externalId": "kafka-source",
+                    "bootstrapBrokers": [{"host": "broker", "port": 9092}],
+                    "authentication": {"type": scram_type, "username": "user", "password": "pass"},
+                },
+                auth_cls,
+                auth_write_cls,
+            )
+            for scram_type, auth_cls, auth_write_cls in [
+                ("scramSha256", ScramSha256Authentication, ScramSha256AuthenticationWrite),
+                ("scramSha512", ScramSha512Authentication, ScramSha512AuthenticationWrite),
+            ]
         ),
     ]
 )
@@ -195,3 +229,28 @@ def test_source_update_properties_match(source_type: str, source_write_class: ty
 def test_load_api_responses_omitting_optional_fields(resource_cls: type[Source] | type[Mapping], raw: dict) -> None:
     # Payloads are shaped like actual API responses, where fields optional in the API spec are left out
     assert resource_cls._load(raw).external_id == raw["externalId"]
+
+
+def test_mqtt_broker_source() -> None:
+    source: Source = Source._load(
+        {
+            "type": "mqtt_broker",
+            "externalId": "broker",
+            "host": "mqtt.cognite.ai",
+            "port": 8883,
+            "authentication": {"type": "basic", "username": "user", "password": "generated"},
+            "name": "My broker",
+            "createdTime": 1,
+            "lastUpdatedTime": 1,
+        }
+    )
+    assert isinstance(source, MQTTBrokerSource)
+    assert source.authentication.password == "generated"
+    assert source.as_write().dump() == MQTTBrokerSourceWrite("broker", name="My broker").dump()
+
+    update = MQTTBrokerSourceUpdate("broker").reset_password().metadata.add({"a": "b"}).description.set(None)
+    assert update.dump() == {
+        "type": "mqtt_broker",
+        "externalId": "broker",
+        "update": {"password": {"reset": True}, "metadata": {"add": {"a": "b"}}, "description": {"setNull": True}},
+    }
