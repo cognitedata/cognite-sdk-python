@@ -172,6 +172,9 @@ class SyncSessionWithCache(AbstractAsyncContextManager["SyncSessionWithCache"]):
         await self._backup_to_cdf()
 
     def _batch_is_full(self, result: QueryResult) -> bool:
+        if result.cursor_caught_up:
+            # Prefer the API's signal; batch size is unreliable when partial responses are allowed:
+            return not all(result.cursor_caught_up.values())
         # We have enforcement on limit being given (although mypy doesn't know that):
         return any(len(result[k]) >= self._query.with_[k].limit for k in result)  # type: ignore[operator]
 
