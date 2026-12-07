@@ -4,7 +4,7 @@ import hashlib
 import logging
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import TYPE_CHECKING, Any, NoReturn
 
 from cognite.client._version import __version__ as sdk_version
@@ -86,7 +86,7 @@ class SyncSessionWithCache(AbstractAsyncContextManager["SyncSessionWithCache"]):
         await self._load_from_cdf()
         if self._cursors:
             self._query.cursors = self._cursors
-        self._last_backup_time = datetime.now(timezone.utc)
+        self._last_backup_time = datetime.now(UTC)
         self._entered = True
         return self
 
@@ -185,9 +185,9 @@ class SyncSessionWithCache(AbstractAsyncContextManager["SyncSessionWithCache"]):
         self._has_changes_since_backup = True  # TODO: simple but could be wrong, not that big deal
 
         if self._backup_every is not None and self._last_backup_time is not None:
-            if datetime.now(timezone.utc) - self._last_backup_time >= self._backup_every:
+            if datetime.now(UTC) - self._last_backup_time >= self._backup_every:
                 await self._backup_to_cdf()
-                self._last_backup_time = datetime.now(timezone.utc)
+                self._last_backup_time = datetime.now(UTC)
                 self._has_changes_since_backup = False
 
         return sync_result

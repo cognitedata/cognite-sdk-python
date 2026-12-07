@@ -7,10 +7,8 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
-from enum import Enum
-from typing import TYPE_CHECKING, Any, Generic, ParamSpec, TypeVar, cast, final
-
-from typing_extensions import Self
+from enum import Enum, StrEnum
+from typing import TYPE_CHECKING, Any, Generic, ParamSpec, Self, TypeVar, cast, final
 
 from cognite.client.data_classes import Annotation, AnnotationWrite
 from cognite.client.data_classes._base import (
@@ -724,7 +722,7 @@ class DiagramDetectResults(ContextualizationJob):
 FeatureClass = type[TextRegion] | type[AssetLink] | type[ObjectDetection]
 
 
-class VisionFeature(str, Enum):
+class VisionFeature(StrEnum):
     TEXT_DETECTION = "TextDetection"
     ASSET_TAG_DETECTION = "AssetTagDetection"
     PEOPLE_DETECTION = "PeopleDetection"
@@ -1322,7 +1320,7 @@ class EntityMatchingPredictionResult(ContextualizationJob):
 
 class ResourceReference(CogniteResource):
     def __init__(
-        self, id: int | None = None, external_id: str | None = None, cognite_client: None | AsyncCogniteClient = None
+        self, id: int | None = None, external_id: str | None = None, cognite_client: AsyncCogniteClient | None = None
     ) -> None:
         self.id = id
         self.external_id = external_id

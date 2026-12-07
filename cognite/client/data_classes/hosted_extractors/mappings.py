@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, Self, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
@@ -282,6 +280,5 @@ class MappingUpdate(CogniteUpdate):
 
 
 _INPUTMAPPING_CLASS_BY_TYPE: dict[str, type[InputMapping]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in InputMapping.__subclasses__()
+    subclass._type: subclass for subclass in InputMapping.__subclasses__()
 }

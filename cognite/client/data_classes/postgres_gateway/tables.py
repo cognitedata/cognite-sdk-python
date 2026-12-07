@@ -3,9 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import Any, Literal, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -313,11 +311,7 @@ class TableList(WriteableCogniteResourceList[TableWrite, Table]):
 
 
 _TABLE_WRITE_CLASS_BY_TYPE: dict[str, type[TableWrite]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in TableWrite.__subclasses__()
+    subclass._type: subclass for subclass in TableWrite.__subclasses__()
 }
 
-_TABLE_CLASS_BY_TYPE: dict[str, type[Table]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in Table.__subclasses__()
-}
+_TABLE_CLASS_BY_TYPE: dict[str, type[Table]] = {subclass._type: subclass for subclass in Table.__subclasses__()}

@@ -1,6 +1,5 @@
 """
 ===============================================================================
-511a3e83b93a6bb3b9bd681adc613998
 This file is auto-generated from the Async API modules, - do not edit manually!
 ===============================================================================
 """
@@ -11,7 +10,6 @@ from collections.abc import MutableSequence
 from typing import TYPE_CHECKING
 
 from cognite.client import AsyncCogniteClient
-from cognite.client._api.workflows import WorkflowVersionIdentifier
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client._sync_api_client import SyncAPIClient
 from cognite.client.data_classes.workflows import (
@@ -25,7 +23,7 @@ from cognite.client.utils._experimental import FeaturePreviewWarning
 
 if TYPE_CHECKING:
     from cognite.client._api.workflows import WorkflowVersionIdentifier
-from cognite.client.data_classes import ClientCredentials
+    from cognite.client.data_classes import ClientCredentials
 
 _FORCE_RERUN_WARNING = FeaturePreviewWarning(
     api_maturity="alpha", sdk_maturity="alpha", feature_name="Data-aware workflow force_rerun"

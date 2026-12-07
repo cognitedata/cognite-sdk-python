@@ -11,9 +11,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import InitVar, asdict, dataclass, field
 from itertools import product
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal, NamedTuple, NoReturn, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NamedTuple, NoReturn, Self, cast
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList
 from cognite.client.utils._auxiliary import load_yaml_or_json, rename_and_exclude_keys
@@ -555,6 +553,18 @@ class AppExternalIdScope(Capability.Scope):
 
 
 @dataclass(frozen=True)
+class DataProductScope(Capability.Scope):
+    _scope_name = "dataProductScope"
+    external_ids: list[str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "external_ids", [str(i) for i in self.external_ids])
+
+    def as_tuples(self) -> set[tuple[str, str]]:
+        return {(self._scope_name, s) for s in self.external_ids}
+
+
+@dataclass(frozen=True)
 class UnknownScope(Capability.Scope):
     """
     This class is used for scopes that are not implemented in this version of the SDK.
@@ -597,7 +607,7 @@ class AgentsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         READ = "READ"
         WRITE = "WRITE"
         RUN = "RUN"
@@ -612,7 +622,7 @@ class AnalyticsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Execute = "EXECUTE"
         List = "LIST"
@@ -627,7 +637,7 @@ class AnnotationsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Suggest = "SUGGEST"
@@ -643,7 +653,7 @@ class AppConfigAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | AppConfigScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -658,7 +668,7 @@ class AssetsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -673,7 +683,7 @@ class DataSetsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | IDScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Owner = "OWNER"
@@ -689,7 +699,7 @@ class DiagramParsingAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -703,7 +713,7 @@ class DigitalTwinAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -717,7 +727,7 @@ class EntityMatchingAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -731,7 +741,7 @@ class EventsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -746,7 +756,7 @@ class ExtractionPipelinesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | IDScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -762,7 +772,7 @@ class ExtractionsRunAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope | ExtractionPipelineScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -778,7 +788,7 @@ class ExtractionConfigsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope | ExtractionPipelineScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -794,7 +804,7 @@ class FilesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -809,7 +819,7 @@ class FunctionsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Run = "RUN"
@@ -824,7 +834,7 @@ class GeospatialAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -838,7 +848,7 @@ class GeospatialCrsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -852,7 +862,7 @@ class GroupsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | CurrentUserScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Create = "CREATE"
         Delete = "DELETE"
         Read = "READ"
@@ -870,7 +880,7 @@ class LabelsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -885,7 +895,7 @@ class LocationFiltersAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | IDScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -900,7 +910,7 @@ class ProjectsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Create = "CREATE"
         List = "LIST"
@@ -917,7 +927,7 @@ class RawAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | TableScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         List = "LIST"
@@ -933,7 +943,7 @@ class RelationshipsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -948,7 +958,7 @@ class RoboticsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Create = "CREATE"
         Update = "UPDATE"
@@ -965,7 +975,7 @@ class SAPWritebackAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | InstancesScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -980,7 +990,7 @@ class SAPWritebackRequestsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | InstancesScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Write = "WRITE"
         List = "LIST"
 
@@ -995,7 +1005,7 @@ class SecurityCategoriesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | IDScopeLowerCase
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         MemberOf = "MEMBEROF"
         List = "LIST"
         Create = "CREATE"
@@ -1013,7 +1023,7 @@ class SeismicAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | PartitionScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1028,7 +1038,7 @@ class SequencesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1043,7 +1053,7 @@ class SessionsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         List = "LIST"
         Create = "CREATE"
         Delete = "DELETE"
@@ -1058,7 +1068,7 @@ class ThreeDAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Create = "CREATE"
         Update = "UPDATE"
@@ -1075,7 +1085,7 @@ class TimeSeriesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope | IDScopeLowerCase | AssetRootIDScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1092,7 +1102,7 @@ class TimeSeriesSubscriptionsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1107,7 +1117,7 @@ class TransformationsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1122,7 +1132,7 @@ class TransformationsExternalDataSourcesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Use = "USE"
@@ -1138,7 +1148,7 @@ class TypesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1152,7 +1162,7 @@ class WellsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1166,7 +1176,7 @@ class ExperimentsAcl(Capability):
     actions: Sequence[Action]
     scope: ExperimentsScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Use = "USE"
 
     class Scope:
@@ -1186,7 +1196,7 @@ class TemplateGroupsAcl(LegacyCapability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1201,7 +1211,7 @@ class TemplateInstancesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1216,7 +1226,7 @@ class StreamsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Create = "CREATE"
         Delete = "DELETE"
@@ -1231,7 +1241,7 @@ class StreamRecordsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | SpaceIDScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1246,7 +1256,7 @@ class SubscribeSignalsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | CurrentUserScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1261,7 +1271,7 @@ class DataModelInstancesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | SpaceIDScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Write_Properties = "WRITE_PROPERTIES"
@@ -1278,7 +1288,7 @@ class DataModelsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | SpaceIDScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1289,12 +1299,30 @@ class DataModelsAcl(Capability):
 
 
 @dataclass
+class DataProductsAcl(Capability):
+    _capability_name = "dataProductsAcl"
+    actions: Sequence[Action]
+    scope: AllScope | DataProductScope
+
+    class Action(Capability.Action):
+        Create = "CREATE"
+        Read = "READ"
+        Update = "UPDATE"
+        Delete = "DELETE"
+        Use = "USE"
+
+    class Scope:
+        All = AllScope
+        DataProduct = DataProductScope
+
+
+@dataclass
 class PipelinesAcl(Capability):
     _capability_name = "pipelinesAcl"
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1308,7 +1336,7 @@ class DocumentPipelinesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1322,7 +1350,7 @@ class FilePipelinesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1336,7 +1364,7 @@ class NotificationsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1350,7 +1378,7 @@ class ScheduledCalculationsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1364,7 +1392,7 @@ class MonitoringTasksAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1378,7 +1406,36 @@ class HostedExtractorsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+
+
+@dataclass
+class IntegrationsAcl(Capability):
+    _capability_name = "integrationsAcl"
+    actions: Sequence[Action]
+    scope: AllScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+        Use = "USE"
+
+    class Scope:
+        All = AllScope
+
+
+@dataclass
+class IntegrationConfigsAcl(Capability):
+    _capability_name = "integrationConfigsAcl"
+    actions: Sequence[Action]
+    scope: AllScope
+
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1392,7 +1449,7 @@ class VisionModelAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1406,7 +1463,7 @@ class DocumentFeedbackAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Create = "CREATE"
         Read = "READ"
         Delete = "DELETE"
@@ -1421,7 +1478,7 @@ class WorkflowOrchestrationAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1436,7 +1493,7 @@ class PostgresGatewayAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | PostgresGatewayUsersScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1451,7 +1508,7 @@ class UserProfilesAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
 
     class Scope:
@@ -1464,7 +1521,7 @@ class AuditlogAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
 
     class Scope:
@@ -1477,7 +1534,7 @@ class AppHostingAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | AppExternalIdScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Run = "RUN"
@@ -1493,7 +1550,7 @@ class ChartsAdminAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Update = "UPDATE"
         Delete = "DELETE"
@@ -1508,7 +1565,7 @@ class CogUnitsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
 
     class Scope:
@@ -1521,7 +1578,7 @@ class SimulatorsAcl(Capability):
     actions: Sequence[Action]
     scope: AllScope | DataSetScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
         Delete = "DELETE"
@@ -1534,12 +1591,25 @@ class SimulatorsAcl(Capability):
 
 
 @dataclass
+class SlaAcl(Capability):
+    _capability_name = "slaAcl"
+    actions: Sequence[Action]
+    scope: AllScope = field(default_factory=AllScope)
+
+    class Action(Capability.Action):
+        Read = "READ"
+
+    class Scope:
+        All = AllScope
+
+
+@dataclass
 class LegacyModelHostingAcl(LegacyCapability):
     _capability_name = "modelHostingAcl"
     actions: Sequence[Action]
     scope: AllScope = field(default_factory=AllScope)
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1553,7 +1623,7 @@ class LegacyGenericsAcl(LegacyCapability):
     actions: Sequence[Action]
     scope: AllScope
 
-    class Action(Capability.Action):  # type: ignore [misc]
+    class Action(Capability.Action):
         Read = "READ"
         Write = "WRITE"
 
@@ -1581,7 +1651,7 @@ _VALID_SCOPES_BY_CAPABILITY: MappingProxyType[
     type[Capability], tuple[tuple[type[Capability.Scope], ...], tuple[str, ...]]
 ] = MappingProxyType(
     {
-        acl: tuple(zip(*[(v, k) for k, v in vars(acl.Scope).items() if inspect.isclass(v)]))
+        acl: tuple(zip(*[(v, k) for k, v in vars(acl.Scope).items() if inspect.isclass(v)]))  # type: ignore[misc]
         for acl in _CAPABILITY_CLASS_BY_NAME.values()
     }
 )

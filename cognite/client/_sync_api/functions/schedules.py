@@ -1,6 +1,5 @@
 """
 ===============================================================================
-6235647338dc58a934eb35e2aac6f9e5
 This file is auto-generated from the Async API modules, - do not edit manually!
 ===============================================================================
 """
@@ -98,7 +97,7 @@ class SyncFunctionSchedulesAPI(SyncAPIClient):
 
     def retrieve(
         self, id: int | Sequence[int], ignore_unknown_ids: bool = False
-    ) -> FunctionSchedule | None | FunctionSchedulesList:
+    ) -> FunctionSchedule | FunctionSchedulesList | None:
         """
         `Retrieve a single function schedule by id <https://api-docs.cognite.com/20230101/tag/Function-schedules/operation/byIdsFunctionSchedules>`_.
 
@@ -107,7 +106,7 @@ class SyncFunctionSchedulesAPI(SyncAPIClient):
             ignore_unknown_ids (bool): Ignore IDs that are not found rather than throw an exception.
 
         Returns:
-            FunctionSchedule | None | FunctionSchedulesList: Requested function schedule or None if not found.
+            FunctionSchedule | FunctionSchedulesList | None: Requested function schedule or None if not found.
 
         Examples:
 
@@ -267,21 +266,25 @@ class SyncFunctionSchedulesAPI(SyncAPIClient):
             )
         )
 
-    def delete(self, id: int) -> None:
+    def delete(self, id: int | Sequence[int]) -> None:
         """
-        `Delete a schedule associated with a specific project <https://api-docs.cognite.com/20230101/tag/Function-schedules/operation/deleteFunctionSchedules>`_.
+        `Delete one or more function schedules <https://api-docs.cognite.com/20230101/tag/Function-schedules/operation/deleteFunctionSchedules>`_.
 
         Args:
-            id (int): Id of the schedule
+            id (int | Sequence[int]): Id or list of ids of the schedules to delete
 
         Examples:
 
-            Delete function schedule:
+            Delete a function schedule:
 
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> client.functions.schedules.delete(id=123)
+
+            Delete multiple function schedules:
+
+                >>> client.functions.schedules.delete([123, 456])
         """
         return run_sync(self.__async_client.functions.schedules.delete(id=id))
 

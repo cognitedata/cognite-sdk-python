@@ -5,9 +5,7 @@ from abc import ABC
 from collections.abc import AsyncIterator, Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager
 from types import TracebackType
-from typing import TYPE_CHECKING, Any, BinaryIO, Literal, TypeVar
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, BinaryIO, Literal, Self, TypeVar
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

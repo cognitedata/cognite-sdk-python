@@ -17,6 +17,8 @@ from cognite.client.data_classes.agents.agent_tools import (
     QueryKnowledgeGraphAgentToolUpsert,
     QueryTimeSeriesDatapointsAgentTool,
     QueryTimeSeriesDatapointsAgentToolUpsert,
+    Subagent,
+    SubagentList,
     SummarizeDocumentAgentTool,
     SummarizeDocumentAgentToolUpsert,
     UnknownAgentTool,
@@ -49,6 +51,8 @@ from cognite.client.data_classes.agents.chat import (
     UnknownActionCall,
     UnknownContent,
     UnknownReasoningDataItem,
+    UserSessionCall,
+    UserSessionResult,
 )
 
 __all__ = [
@@ -88,6 +92,8 @@ __all__ = [
     "QueryTimeSeriesDatapointsAgentTool",
     "QueryTimeSeriesDatapointsAgentToolUpsert",
     "ReasoningDataItem",
+    "Subagent",
+    "SubagentList",
     "SummarizeDocumentAgentTool",
     "SummarizeDocumentAgentToolUpsert",
     "TextContent",
@@ -101,4 +107,6 @@ __all__ = [
     "UnknownAgentToolUpsert",
     "UnknownContent",
     "UnknownReasoningDataItem",
+    "UserSessionCall",
+    "UserSessionResult",
 ]

@@ -5,11 +5,10 @@ from collections.abc import Callable
 from copy import deepcopy
 from decimal import Decimal
 from inspect import signature
-from typing import Any
+from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from typing_extensions import Self
 
 from cognite.client import AsyncCogniteClient, ClientConfig
 from cognite.client.credentials import Token
@@ -33,10 +32,20 @@ from cognite.client.data_classes._base import (
     WriteableCogniteResourceList,
 )
 from cognite.client.data_classes.agents import Agent
+from cognite.client.data_classes.ai import ForecastResult, ImputeResult, QuantileDatapoint
 from cognite.client.data_classes.data_modeling import (
     EdgeListWithCursor,
     NodeListWithCursor,
 )
+from cognite.client.data_classes.data_modeling.aggregates import (
+    Bucket,
+    Filters,
+    NumberHistogram,
+    Result,
+    TimeHistogram,
+    UniqueValues,
+)
+from cognite.client.data_classes.data_modeling.records import RecordsAggregation
 from cognite.client.data_classes.datapoints import DatapointsArray, SyntheticDatapoints
 from cognite.client.data_classes.datapoints_subscriptions import SubscriptionDatapoints
 from cognite.client.data_classes.events import EventList
@@ -52,7 +61,7 @@ from cognite.client.exceptions import CogniteMissingClientError
 from cognite.client.testing import CogniteClientMock
 from cognite.client.utils import _json_extended as _json
 from tests.tests_unit.conftest import DefaultResourceGenerator
-from tests.utils import FakeCogniteResourceGenerator, all_concrete_subclasses
+from tests.utils import PANDAS_TS_UNIT, FakeCogniteResourceGenerator, all_concrete_subclasses
 
 
 class MyResource(CogniteResourceWithClientRef):
@@ -188,6 +197,21 @@ class TestCogniteResource:
                     # UnknownWorkflowTaskParameters: Requires task_type which is only available in the parent object's
                     # full response payload
                     UnknownWorkflowTaskParameters,
+                    # RecordsAggregation/Bucket hold a `dict[str, aggregates.Result]` whose
+                    # values the fake generator synthesizes as the non-instantiable base, and the
+                    # Result subclasses have non-standard constructors. The
+                    # nested-aggregate builders (Filters/NumberHistogram/TimeHistogram/UniqueValues)
+                    # take an `Aggregate | dict` map the fake generator can't synthesize
+                    # (abstract union), and TimeHistogram also has an interval guard; their
+                    # load/dump round-trip is covered in test_records.py instead.
+                    *all_concrete_subclasses(Result),
+                    Result,
+                    RecordsAggregation,
+                    Bucket,
+                    Filters,
+                    NumberHistogram,
+                    TimeHistogram,
+                    UniqueValues,
                 },
             )
         ],
@@ -219,6 +243,14 @@ class TestCogniteResource:
                     Agent,
                     *all_concrete_subclasses(WorkflowTaskOutput),
                     UnknownWorkflowTaskParameters,
+                    *all_concrete_subclasses(Result),
+                    Result,
+                    RecordsAggregation,
+                    Bucket,
+                    Filters,
+                    NumberHistogram,
+                    TimeHistogram,
+                    UniqueValues,
                 },
             )
         ],
@@ -325,6 +357,14 @@ class TestCogniteResource:
                     SubscriptionDatapoints,
                     *all_concrete_subclasses(WorkflowTaskOutput),
                     UnknownWorkflowTaskParameters,
+                    *all_concrete_subclasses(Result),
+                    Result,
+                    RecordsAggregation,
+                    Bucket,
+                    Filters,
+                    NumberHistogram,
+                    TimeHistogram,
+                    UniqueValues,
                 },
             )
         ],
@@ -362,6 +402,18 @@ class TestCogniteResource:
                     SubscriptionDatapoints,
                     *all_concrete_subclasses(WorkflowTaskOutput),
                     UnknownWorkflowTaskParameters,
+                    *all_concrete_subclasses(Result),
+                    Result,
+                    RecordsAggregation,
+                    Bucket,
+                    Filters,
+                    NumberHistogram,
+                    TimeHistogram,
+                    UniqueValues,
+                    # Their quantiles are a map keyed by quantile level, not an object that can gain fields:
+                    QuantileDatapoint,
+                    ForecastResult,
+                    ImputeResult,
                 },
             )
         ],
@@ -412,6 +464,14 @@ class TestCogniteResource:
                     SubscriptionDatapoints,
                     *all_concrete_subclasses(WorkflowTaskOutput),
                     UnknownWorkflowTaskParameters,
+                    *all_concrete_subclasses(Result),
+                    Result,
+                    RecordsAggregation,
+                    Bucket,
+                    Filters,
+                    NumberHistogram,
+                    TimeHistogram,
+                    UniqueValues,
                 },
             )
         ],
@@ -550,7 +610,9 @@ class TestCogniteResourceList:
         expected_df = pd.DataFrame(
             {
                 "varA": [1, 2],
-                "lastUpdatedTime": [pd.Timestamp(60, unit="ms"), pd.NaT],
+                "lastUpdatedTime": pd.array(
+                    [pd.Timestamp(60, unit="ms"), pd.NaT], dtype=f"datetime64[{PANDAS_TS_UNIT}]"
+                ),
                 "varB": [None, 3],
             },
         )

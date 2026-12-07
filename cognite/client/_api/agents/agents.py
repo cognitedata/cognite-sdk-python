@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Literal, overload
 
 from cognite.client._api_client import APIClient
 from cognite.client.data_classes.agents import Agent, AgentList, AgentUpsert
@@ -193,6 +193,49 @@ class AgentsAPI(APIClient):
                 ... )
                 >>> client.agents.upsert(agent)
 
+            Create an agent that delegates to a subagent:
+
+                >>> from cognite.client.data_classes.agents import (
+                ...     AgentUpsert,
+                ...     Subagent,
+                ...     QueryAgentToolUpsert,
+                ...     QueryAgentToolConfiguration,
+                ...     DataModelInfo,
+                ...     InstanceSpaces,
+                ... )
+                >>> query_tool = QueryAgentToolUpsert(
+                ...     name="explore data",
+                ...     description="Run flexible queries against your data model",
+                ...     configuration=QueryAgentToolConfiguration(
+                ...         data_models=[
+                ...             DataModelInfo(
+                ...                 space="cdf_idm",
+                ...                 external_id="CogniteProcessIndustries",
+                ...                 version="v1",
+                ...             )
+                ...         ],
+                ...         instance_spaces=InstanceSpaces(type="all"),
+                ...     ),
+                ... )
+                >>> to_create = AgentUpsert(
+                ...     external_id="data_explorer_agent",
+                ...     name="Data Explorer Agent",
+                ...     instructions="Explore and answer questions about data in Cognite Data Fusion.",
+                ...     runtime_version="1.2.0",
+                ...     tools=[query_tool],
+                ... )
+                >>> data_explorer_agent = client.agents.upsert(to_create)
+                >>> operations_agent = AgentUpsert(
+                ...     external_id="operations_agent",
+                ...     name="Plant Operations Agent",
+                ...     instructions="Assist plant operators with day-to-day tasks.",
+                ...     # Subagents require runtime version 1.3.0 or later:
+                ...     runtime_version="1.3.0",
+                ...     # Use the external ID of a newly created agent, or an existing agent's external ID directly:
+                ...     subagents=[Subagent(agent_external_id=data_explorer_agent.external_id)],
+                ... )
+                >>> client.agents.upsert(operations_agent)
+
 
         """
         self._warnings.warn()
@@ -293,6 +336,8 @@ class AgentsAPI(APIClient):
         messages: Message | ActionResult | Sequence[Message | ActionResult],
         cursor: str | None = None,
         actions: Sequence[Action] | None = None,
+        retention_policy: Literal["temporary", "persisted"] | None = None,
+        tool_confirmation_mode: Literal["default", "dangerouslyAllowAll"] | None = None,
     ) -> AgentChatResponse:
         """`Chat with an agent <https://api-docs.cognite.com/20230101-beta/tag/Agents/operation/agent_session_ai_agents_chat_post/>`_.
 
@@ -305,6 +350,14 @@ class AgentsAPI(APIClient):
             cursor (str | None): The cursor to use for continuation of a conversation. Use this to
                 create multi-turn conversations, as the cursor will keep track of the conversation state.
             actions (Sequence[Action] | None): A list of client-side actions that can be called by the agent.
+            retention_policy (Literal['temporary', 'persisted'] | None): Retention class for the conversation.
+                "persisted" retains the conversation until explicitly deleted. "temporary" (the API default) can
+                result in the conversation being deleted at any time. Only honored when starting a conversation,
+                ignored when a cursor is given.
+            tool_confirmation_mode (Literal['default', 'dangerouslyAllowAll'] | None): Controls whether tools that
+                require user confirmation prompt for approval. "default" (the API default) enforces the standard
+                confirmation requirements, while "dangerouslyAllowAll" bypasses approval for tools executed during
+                this request, including in subagents. Not persisted across turns, so it must be passed with each request.
 
         Returns:
             AgentChatResponse: The response from the agent.
@@ -328,6 +381,14 @@ class AgentsAPI(APIClient):
                 ...     agent_external_id="my_agent",
                 ...     messages=Message("Tell me more about that"),
                 ...     cursor=response.cursor,
+                ... )
+
+            Start a conversation that is retained until explicitly deleted:
+
+                >>> response = client.agents.chat(
+                ...     agent_external_id="my_agent",
+                ...     messages=Message("What can you help me with?"),
+                ...     retention_policy="persisted",
                 ... )
 
             Send multiple messages at once:
@@ -403,6 +464,29 @@ class AgentsAPI(APIClient):
                 ...             messages=confirmations,
                 ...             cursor=response.cursor,
                 ...         )
+
+            Handle a user session request, letting the agent run a tool on your behalf:
+
+                >>> from cognite.client.data_classes.agents import UserSessionCall, UserSessionResult
+                >>> if response.action_calls:
+                ...     session_results = []
+                ...     for action in response.action_calls:
+                ...         if isinstance(action, UserSessionCall):
+                ...             print(f"Tool: {action.tool_name}, arguments: {action.tool_arguments}")
+                ...             # Always use one-shot token exchange here to avoid accumulating sessions
+                ...             # and exhausting the project's session limit:
+                ...             session = client.iam.sessions.create(
+                ...                 session_type="ONESHOT_TOKEN_EXCHANGE"
+                ...             )
+                ...             session_results.append(
+                ...                 UserSessionResult(action_id=action.action_id, nonce=session.nonce)
+                ...             )
+                ...     if session_results:
+                ...         response = client.agents.chat(
+                ...             agent_external_id="my_agent",
+                ...             messages=session_results,
+                ...             cursor=response.cursor,
+                ...         )
         """
         self._warnings.warn()
 
@@ -418,6 +502,12 @@ class AgentsAPI(APIClient):
 
         if actions is not None:
             body["actions"] = [action.dump(camel_case=True) for action in actions]
+
+        if retention_policy is not None:
+            body["retentionPolicy"] = retention_policy
+
+        if tool_confirmation_mode is not None:
+            body["toolConfirmationMode"] = tool_confirmation_mode
 
         response = await self._post(
             url_path=self._RESOURCE_PATH + "/chat", json=body, semaphore=self._get_semaphore("write")

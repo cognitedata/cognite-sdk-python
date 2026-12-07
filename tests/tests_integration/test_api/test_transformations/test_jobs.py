@@ -126,6 +126,7 @@ class TestTransformationJobsAPI:
         assert retrieved_transformation
         assert retrieved_transformation.running_job is not None and retrieved_transformation.running_job.id == job.id
 
+    @pytest.mark.skip(reason="Transformation jobs fail server-side in the CI project; awaiting API team fix")
     def test_run(self, cognite_client: CogniteClient, new_transformation: Transformation) -> None:
         job = new_transformation.run()
 
@@ -149,6 +150,7 @@ class TestTransformationJobsAPI:
             and retrieved_transformation.last_finished_job.id == job.id
         )
 
+    @pytest.mark.skip(reason="Transformation jobs fail server-side in the CI project; awaiting API team fix")
     def test_run_with_timeout(self, longer_transformation: Transformation) -> None:
         init = time.time()
         timeout = 0.1
@@ -157,6 +159,7 @@ class TestTransformationJobsAPI:
 
         assert job.status == TransformationJobStatus.RUNNING and timeout <= final - init <= timeout + 1.5
 
+    @pytest.mark.skip(reason="Transformation jobs fail server-side in the CI project; awaiting API team fix")
     def test_run_by_external_id(self, cognite_client: CogniteClient, new_transformation: Transformation) -> None:
         job = cognite_client.transformations.run(transformation_external_id=new_transformation.external_id)
 

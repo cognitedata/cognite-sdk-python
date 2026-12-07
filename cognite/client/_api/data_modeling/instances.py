@@ -4,8 +4,9 @@ import asyncio
 import inspect
 import logging
 import random
+from collections import UserList
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -130,7 +131,16 @@ class _TypedNodeOrEdgeListAdapter:
 
 
 class _NodeOrEdgeApplyResultList(CogniteResourceList):
-    _RESOURCE = (NodeApplyResult, EdgeApplyResult)  # type: ignore[assignment]
+    def __init__(self, resources: Sequence[NodeApplyResult | EdgeApplyResult]) -> None:
+        if resources and not isinstance(resources[0], (NodeApplyResult, EdgeApplyResult)):
+            raise TypeError(
+                f"All resources for class '{self.__class__.__name__}' must be of type "
+                f"'{NodeApplyResult.__name__}' or '{EdgeApplyResult.__name__}', not '{type(resources[0])}'."
+            )
+        # Mixed node/edge adapter: intentionally opts out of the single-resource `_RESOURCE` contract.
+        # `CogniteResourceList.__init__` requires `_RESOURCE` and enforces a single resource type,
+        # so we initialize list storage via `UserList.__init__` directly.
+        UserList.__init__(self, resources)
 
     @classmethod
     def _load(cls, resource_list: Iterable[dict[str, Any]] | str) -> _NodeOrEdgeApplyResultList:
@@ -290,7 +300,7 @@ class InstancesAPI(APIClient):
             case _:
                 raise ValueError(f"Invalid instance type: {instance_type}")
 
-        headers: None | dict[str, str] = None
+        headers: dict[str, str] | None = None
         settings_forcing_raw_response_loading = []
         if include_typing:
             settings_forcing_raw_response_loading.append(f"{include_typing=}")
@@ -632,14 +642,20 @@ class InstancesAPI(APIClient):
         )
 
         class _NodeOrEdgeList(CogniteResourceList):
-            _RESOURCE = (node_cls, edge_cls)  # type: ignore[assignment]
-
             def __init__(
                 self,
                 resources: list[Node | Edge],
                 typing: TypeInformation | None,
             ):
-                super().__init__(resources)
+                if resources and not isinstance(resources[0], (node_cls, edge_cls)):
+                    raise TypeError(
+                        f"All resources for class '{self.__class__.__name__}' must be of type "
+                        f"'{node_cls.__name__}' or '{edge_cls.__name__}', not '{type(resources[0])}'."
+                    )
+                # Mixed node/edge adapter: intentionally opts out of the single-resource `_RESOURCE` contract.
+                # `CogniteResourceList.__init__` requires `_RESOURCE` and enforces a single resource type,
+                # so we initialize list storage via `UserList.__init__` directly.
+                UserList.__init__(self, resources)
                 self.typing = typing
 
             @classmethod
@@ -835,7 +851,7 @@ class InstancesAPI(APIClient):
     async def subscribe(
         self,
         query: QuerySync,
-        callback: Callable[[QueryResult], None | Awaitable[None]],
+        callback: Callable[[QueryResult], Awaitable[None] | None],
         poll_delay_seconds: float = 30,
         throttle_seconds: float = 1,
     ) -> SubscriptionContext:
@@ -850,7 +866,7 @@ class InstancesAPI(APIClient):
 
         Args:
             query (QuerySync): The query to subscribe to.
-            callback (Callable[[QueryResult], None | Awaitable[None]]): The callback function to call when the result set changes. Can be a regular or async function.
+            callback (Callable[[QueryResult], Awaitable[None] | None]): The callback function to call when the result set changes. Can be a regular or async function.
             poll_delay_seconds (float): The time to wait between polls when no data is present. Defaults to 30 seconds.
             throttle_seconds (float): The time to wait between polls despite data being present.
 
@@ -914,7 +930,7 @@ class InstancesAPI(APIClient):
                     if not error_backoff.has_progressed():
                         query.cursors = cursors
                         result = await self.sync(query)
-                        subscription_context.last_successful_sync = datetime.now(tz=timezone.utc)
+                        subscription_context.last_successful_sync = datetime.now(tz=UTC)
 
                     try:
                         # Support both sync and async callbacks
@@ -928,7 +944,7 @@ class InstancesAPI(APIClient):
                         continue  # Skip to the next iteration
 
                     # Only progress the cursor if the callback executed successfully
-                    subscription_context.last_successful_callback = datetime.now(tz=timezone.utc)
+                    subscription_context.last_successful_callback = datetime.now(tz=UTC)
                     cursors = result.cursors
                     error_backoff.reset()
 
@@ -1081,8 +1097,8 @@ class InstancesAPI(APIClient):
             Using helper function to create valid graphql timestamp for a datetime object:
 
                 >>> from cognite.client.utils import datetime_to_ms_iso_timestamp
-                >>> from datetime import datetime, timezone
-                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=timezone.utc)
+                >>> from datetime import UTC, datetime
+                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=UTC)
                 >>> data_model_timestamp = datetime_to_ms_iso_timestamp(
                 ...     my_date
                 ... )  # "2020-03-14T15:09:26.535+00:00"
@@ -1758,7 +1774,7 @@ class InstancesAPI(APIClient):
         include_typing: bool,
         debug: DebugParameters | None,
     ) -> QueryResult:
-        headers: None | dict[str, str] = None
+        headers: dict[str, str] | None = None
         body = query.dump(camel_case=True)
         if include_typing:
             body["includeTyping"] = include_typing
@@ -1864,7 +1880,7 @@ class InstancesAPI(APIClient):
                 ...     backup_on_exit=True,
                 ... )
                 >>> def do_work(nodes: NodeList) -> None:
-                ...     print(len(nodes))  # ¯\_(ツ)_/¯
+                ...     print(len(nodes))
                 >>>
                 >>> async with session:  # doctest: +SKIP
                 ...     await session.sync_until_live()
@@ -2078,7 +2094,7 @@ class InstancesAPI(APIClient):
         else:
             raise ValueError(f"Invalid instance type: {instance_type}")
 
-        headers: None | dict[str, str] = None
+        headers: dict[str, str] | None = None
         settings_forcing_raw_response_loading = []
         if include_typing:
             settings_forcing_raw_response_loading.append(f"{include_typing=}")
