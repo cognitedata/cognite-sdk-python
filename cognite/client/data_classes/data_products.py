@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Any, Literal, Self, TypeAlias
 
 from cognite.client.data_classes._base import (
     CogniteListUpdate,
@@ -17,6 +17,8 @@ from cognite.client.data_classes._base import (
 )
 from cognite.client.data_classes.data_modeling.ids import ViewId
 from cognite.client.utils._auxiliary import wrap_single
+
+DataProductVersionStatus: TypeAlias = Literal["draft", "published", "deprecated"]
 
 
 @dataclass
@@ -279,3 +281,267 @@ class DataProductList(WriteableCogniteResourceList[DataProductWrite, DataProduct
 
     def as_write(self) -> DataProductWriteList:
         return DataProductWriteList([item.as_write() for item in self.data])
+
+
+@dataclass
+class RuleSetVersionReference(CogniteResource):
+    """A reference to a version of a rule set.
+
+    Args:
+        external_id (str): Rule set external identifier.
+        version (str): The semantic version of the rule set.
+    """
+
+    external_id: str
+    version: str
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(external_id=resource["externalId"], version=resource["version"])
+
+
+class RuleSetVersionReferenceList(CogniteResourceList[RuleSetVersionReference]):
+    _RESOURCE = RuleSetVersionReference
+
+
+@dataclass
+class DataProductQuality(CogniteResource):
+    """Data quality rules applied to a data product version.
+
+    Args:
+        rules (Sequence[RuleSetVersionReference] | None): References to the rule set versions applied to the data product version.
+    """
+
+    rules: Sequence[RuleSetVersionReference] | None = None
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(rules=RuleSetVersionReferenceList._load_if(resource.get("rules")))
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        if self.rules is None:
+            return {}
+        return {"rules": [rule.dump(camel_case) for rule in self.rules]}
+
+
+@dataclass
+class DataProductTerms(CogniteResource):
+    """Terms and conditions for using a data product version. The texts are interpreted as markdown.
+
+    Args:
+        usage (str | None): Permitted usage terms and conditions.
+        limitations (str | None): Usage limitations and restrictions.
+    """
+
+    usage: str | None = None
+    limitations: str | None = None
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(usage=resource.get("usage"), limitations=resource.get("limitations"))
+
+
+class DataProductVersionWrite(WriteableCogniteResource["DataProductVersionWrite"]):
+    """A version of a data product, referencing a collection of data modeling views. View references can be added
+    later, but not removed or modified. This is the write/request format of the data product version.
+
+    Args:
+        version (str): The semantic version of this data product version, e.g. "1.0.0".
+        views (Sequence[ViewId]): The views (with versions) of this data product version. They must be in the schema space of the data product.
+        quality (DataProductQuality | None): Data quality rules applied to this data product version.
+        status (DataProductVersionStatus | None): The status of this data product version. Defaults to "draft".
+        description (str | None): A detailed description of this version, interpreted as markdown.
+        terms (DataProductTerms | None): Terms and conditions for using this data product version.
+    """
+
+    def __init__(
+        self,
+        version: str,
+        views: Sequence[ViewId],
+        quality: DataProductQuality | None = None,
+        status: DataProductVersionStatus | None = None,
+        description: str | None = None,
+        terms: DataProductTerms | None = None,
+    ) -> None:
+        self.version = version
+        self.views = views
+        self.quality = quality
+        self.status = status
+        self.description = description
+        self.terms = terms
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            version=resource["version"],
+            views=[ViewId.load(view) for view in resource["views"]],
+            quality=DataProductQuality._load_if(resource.get("quality")),
+            status=resource.get("status"),
+            description=resource.get("description"),
+            terms=DataProductTerms._load_if(resource.get("terms")),
+        )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        output["views"] = [view.dump(camel_case, include_type=False) for view in self.views]
+        if self.quality is not None:
+            output["quality"] = self.quality.dump(camel_case)
+        if self.terms is not None:
+            output["terms"] = self.terms.dump(camel_case)
+        return output
+
+    def as_write(self) -> DataProductVersionWrite:
+        return self
+
+
+class DataProductVersion(WriteableCogniteResource["DataProductVersionWrite"]):
+    """A version of a data product, referencing a collection of data modeling views.
+    This is the read/response format of the data product version.
+
+    Args:
+        version (str): The semantic version of this data product version.
+        views (Sequence[ViewId]): The views (with versions) of this data product version.
+        status (DataProductVersionStatus): The status of this data product version.
+        terms (DataProductTerms): Terms and conditions for using this data product version.
+        created_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        last_updated_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        quality (DataProductQuality | None): Data quality rules applied to this data product version.
+        description (str | None): A detailed description of this version, interpreted as markdown.
+    """
+
+    def __init__(
+        self,
+        version: str,
+        views: Sequence[ViewId],
+        status: DataProductVersionStatus,
+        terms: DataProductTerms,
+        created_time: int,
+        last_updated_time: int,
+        quality: DataProductQuality | None = None,
+        description: str | None = None,
+    ) -> None:
+        self.version = version
+        self.views = views
+        self.status = status
+        self.terms = terms
+        self.created_time = created_time
+        self.last_updated_time = last_updated_time
+        self.quality = quality
+        self.description = description
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            version=resource["version"],
+            views=[ViewId.load(view) for view in resource["views"]],
+            status=resource["status"],
+            terms=DataProductTerms._load(resource["terms"]),
+            created_time=resource["createdTime"],
+            last_updated_time=resource["lastUpdatedTime"],
+            quality=DataProductQuality._load_if(resource.get("quality")),
+            description=resource.get("description"),
+        )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        output["views"] = [view.dump(camel_case, include_type=False) for view in self.views]
+        output["terms"] = self.terms.dump(camel_case)
+        if self.quality is not None:
+            output["quality"] = self.quality.dump(camel_case)
+        return output
+
+    def as_write(self) -> DataProductVersionWrite:
+        return DataProductVersionWrite(
+            version=self.version,
+            views=self.views,
+            quality=self.quality,
+            status=self.status,
+            description=self.description,
+            terms=self.terms,
+        )
+
+
+class DataProductVersionUpdate(CogniteUpdate):
+    """Changes to apply to a data product version.
+
+    Args:
+        version (str): The semantic version of the data product version to update.
+    """
+
+    def __init__(self, version: str) -> None:
+        super().__init__()
+        self.version = version
+
+    class _StatusUpdate(CognitePrimitiveUpdate):
+        def set(self, value: DataProductVersionStatus) -> DataProductVersionUpdate:
+            return self._set(value)
+
+    class _PrimitiveUpdate(CognitePrimitiveUpdate):
+        def set(self, value: str | None) -> DataProductVersionUpdate:
+            return self._set(value)
+
+    class _ViewsUpdate(CogniteListUpdate):
+        def add(self, value: Sequence[ViewId]) -> DataProductVersionUpdate:
+            return self._add([view.dump(include_type=False) for view in value])
+
+    class _TermUpdate:
+        def __init__(self, update_object: DataProductVersionUpdate, name: str) -> None:
+            self._update_object = update_object
+            self._name = name
+
+        def set(self, value: str | None) -> DataProductVersionUpdate:
+            terms = self._update_object._update_object.setdefault("terms", {"modify": {}})
+            terms["modify"][self._name] = {"setNull": True} if value is None else {"set": value}
+            return self._update_object
+
+    class _TermsUpdate:
+        def __init__(self, update_object: DataProductVersionUpdate) -> None:
+            self._update_object = update_object
+
+        @property
+        def usage(self) -> DataProductVersionUpdate._TermUpdate:
+            return DataProductVersionUpdate._TermUpdate(self._update_object, "usage")
+
+        @property
+        def limitations(self) -> DataProductVersionUpdate._TermUpdate:
+            return DataProductVersionUpdate._TermUpdate(self._update_object, "limitations")
+
+    @property
+    def status(self) -> _StatusUpdate:
+        return DataProductVersionUpdate._StatusUpdate(self, "status")
+
+    @property
+    def description(self) -> _PrimitiveUpdate:
+        return DataProductVersionUpdate._PrimitiveUpdate(self, "description")
+
+    @property
+    def terms(self) -> _TermsUpdate:
+        return DataProductVersionUpdate._TermsUpdate(self)
+
+    @property
+    def views(self) -> _ViewsUpdate:
+        """Views can only be added, not removed or modified."""
+        return DataProductVersionUpdate._ViewsUpdate(self, "views")
+
+    @classmethod
+    def _get_update_properties(cls, item: CogniteResource | None = None) -> list[PropertySpec]:
+        return [
+            PropertySpec("status", is_nullable=False),
+            PropertySpec("description", is_nullable=True),
+            PropertySpec("terms", is_object=True, is_nullable=False),
+            PropertySpec("views", is_list=True),
+        ]
+
+    def dump(self, camel_case: Literal[True] = True) -> dict[str, Any]:
+        return {"version": self.version, "update": self._update_object}
+
+
+class DataProductVersionWriteList(CogniteResourceList[DataProductVersionWrite]):
+    _RESOURCE = DataProductVersionWrite
+
+
+class DataProductVersionList(WriteableCogniteResourceList[DataProductVersionWrite, DataProductVersion]):
+    _RESOURCE = DataProductVersion
+
+    def as_write(self) -> DataProductVersionWriteList:
+        return DataProductVersionWriteList([item.as_write() for item in self.data])
