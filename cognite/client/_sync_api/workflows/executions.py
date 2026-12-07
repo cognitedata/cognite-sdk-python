@@ -19,15 +19,10 @@ from cognite.client.data_classes.workflows import (
     WorkflowStatus,
 )
 from cognite.client.utils._async_helpers import run_sync
-from cognite.client.utils._experimental import FeaturePreviewWarning
 
 if TYPE_CHECKING:
     from cognite.client._api.workflows import WorkflowVersionIdentifier
     from cognite.client.data_classes import ClientCredentials
-
-_FORCE_RERUN_WARNING = FeaturePreviewWarning(
-    api_maturity="alpha", sdk_maturity="alpha", feature_name="Data-aware workflow force_rerun"
-)
 
 
 class SyncWorkflowExecutionAPI(SyncAPIClient):
