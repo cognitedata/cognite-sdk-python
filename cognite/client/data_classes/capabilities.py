@@ -641,6 +641,19 @@ class AgentsAcl(Capability):
 
 
 @dataclass
+class AgentsProjectConfigAcl(Capability):
+    _capability_name = "agentsProjectConfigAcl"
+    actions: Sequence[Action]
+    scope: AllScope = field(default_factory=AllScope)
+
+    class Action(Capability.Action):
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+
+
+@dataclass
 class AnalyticsAcl(Capability):
     _capability_name = "analyticsAcl"
     actions: Sequence[Action]
