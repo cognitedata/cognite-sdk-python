@@ -4,12 +4,13 @@ import warnings
 from typing import TYPE_CHECKING
 
 import pytest
-from pytest_httpx import HTTPXMock
 
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from tests.utils import get_url, jsgz_load
 
 if TYPE_CHECKING:
+    from pytest_httpx2 import HTTPXMock
+
     from cognite.client import AsyncCogniteClient, CogniteClient
 
 _RUN_RESPONSE = {
@@ -28,27 +29,30 @@ class TestWorkflowExecutionRun:
         force_rerun: bool | None,
         cognite_client: CogniteClient,
         async_client: AsyncCogniteClient,
-        httpx_mock: HTTPXMock,
+        httpx2_mock: HTTPXMock,
     ) -> None:
-        httpx_mock.add_response(
+        httpx2_mock.add_response(
             method="POST",
             url=get_url(async_client.workflows.executions) + "/workflows/foo/versions/1/run",
             status_code=202,
             json=_RUN_RESPONSE,
         )
 
-        kwargs: dict[str, object] = {"nonce": "nonce"}
-        if force_rerun is not None:
-            kwargs["force_rerun"] = force_rerun
+        def run() -> None:
+            if force_rerun is None:
+                cognite_client.workflows.executions.run("foo", "1", nonce="nonce")
+            else:
+                cognite_client.workflows.executions.run("foo", "1", nonce="nonce", force_rerun=force_rerun)
+
         if force_rerun:
             with pytest.warns(FeaturePreviewWarning, match="force_rerun"):
-                cognite_client.workflows.executions.run("foo", "1", **kwargs)
+                run()
         else:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", FeaturePreviewWarning)
-                cognite_client.workflows.executions.run("foo", "1", **kwargs)
+                run()
 
-        body = jsgz_load(httpx_mock.get_requests()[0].content)
+        body = jsgz_load(httpx2_mock.get_requests()[0].content)
         if force_rerun:
             assert body["forceRerun"] is True
         else:

@@ -137,7 +137,7 @@ class WorkflowExecutionAPI(APIClient):
         nonce = nonce or await create_session_and_return_nonce(
             self._cognite_client, api_name="Workflow API", client_credentials=client_credentials
         )
-        body = {"authentication": {"nonce": nonce}}
+        body: dict[str, Any] = {"authentication": {"nonce": nonce}}
         if input is not None:
             body["input"] = input
         if metadata is not None:
