@@ -45,7 +45,7 @@ class TestWorkflowExecutionRun:
                 cognite_client.workflows.executions.run("foo", "1", nonce="nonce", force_rerun=force_rerun)
 
         if force_rerun:
-            with pytest.warns(FeaturePreviewWarning, match="API maturity=internal"):
+            with pytest.warns(FeaturePreviewWarning, match="force_rerun.*API maturity=internal"):
                 run()
         else:
             with warnings.catch_warnings():
