@@ -9,6 +9,7 @@ from cognite.client._api.annotations import AnnotationsAPI
 from cognite.client._api.assets import AssetsAPI
 from cognite.client._api.data_modeling import DataModelingAPI
 from cognite.client._api.data_products import DataProductsAPI
+from cognite.client._api.data_products.versions import DataProductVersionsAPI
 from cognite.client._api.data_sets import DataSetsAPI
 from cognite.client._api.diagrams import DiagramsAPI
 from cognite.client._api.documents import DocumentsAPI
@@ -417,6 +418,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.iam.principals = PrincipalsAPI  # type: ignore
     AsyncCogniteClient.data_sets = DataSetsAPI  # type: ignore
     AsyncCogniteClient.data_products = DataProductsAPI  # type: ignore
+    AsyncCogniteClient.data_products.versions = DataProductVersionsAPI  # type: ignore
     AsyncCogniteClient.sequences = SequencesAPI  # type: ignore
     AsyncCogniteClient.sequences.data = SequencesDataAPI  # type: ignore
     AsyncCogniteClient.time_series = TimeSeriesAPI  # type: ignore
