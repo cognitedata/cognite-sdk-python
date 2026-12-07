@@ -1,10 +1,29 @@
 from __future__ import annotations
 
+import re
+from typing import TYPE_CHECKING
+
 import pytest
 
 from cognite.client.credentials import OAuthClientCredentials
+from cognite.client.data_classes import TransformationDestination
 from cognite.client.data_classes.iam import ClientCredentials
-from cognite.client.data_classes.transformations.common import OidcCredentials
+from cognite.client.data_classes.transformations.common import (
+    DataModelInfo,
+    Edges,
+    EdgeType,
+    Instances,
+    Nodes,
+    OidcCredentials,
+    SequenceRowsDestination,
+    ViewInfo,
+)
+from tests.utils import get_url
+
+if TYPE_CHECKING:
+    from pytest_httpx2 import HTTPXMock
+
+    from cognite.client import AsyncCogniteClient, CogniteClient
 
 
 @pytest.fixture
@@ -49,3 +68,58 @@ def test_oidc_credentials_as_client_credentials(oidc_credentials: OidcCredential
 
     assert isinstance(client_creds, ClientCredentials)
     assert client_creds == ClientCredentials("id", "secret")
+
+
+@pytest.mark.parametrize(
+    "destination, expected_path, expected_params",
+    [
+        pytest.param(TransformationDestination.assets(), "assets", {}, id="classic"),
+        pytest.param(SequenceRowsDestination("my-seq"), "sequence_rows", {"externalId": "my-seq"}, id="sequence_rows"),
+        pytest.param(
+            Nodes(view=ViewInfo("sp", "MyView", "v1"), instance_space=None),
+            "instances",
+            {
+                "instanceType": "nodes",
+                "withInstanceSpace": "false",
+                "viewSpace": "sp",
+                "viewExternalId": "MyView",
+                "viewVersion": "v1",
+            },
+            id="nodes",
+        ),
+        pytest.param(
+            Edges(view=None, instance_space="sp", edge_type=EdgeType("sp", "type")),
+            "instances",
+            {"instanceType": "edges", "withInstanceSpace": "true", "isConnectionDefinition": "true"},
+            id="edges connection definition",
+        ),
+        pytest.param(
+            Instances(DataModelInfo("sp", "MyModel", "v1", destination_type="MyView"), instance_space="sp"),
+            "instances",
+            {
+                "withInstanceSpace": "true",
+                "dataModelSpace": "sp",
+                "dataModelExternalId": "MyModel",
+                "dataModelVersion": "v1",
+                "type": "MyView",
+            },
+            id="data model instances",
+        ),
+    ],
+)
+def test_schema_retrieve_sends_destination_params(
+    destination: TransformationDestination,
+    expected_path: str,
+    expected_params: dict[str, str],
+    httpx2_mock: HTTPXMock,
+    cognite_client: CogniteClient,
+    async_client: AsyncCogniteClient,
+) -> None:
+    url = get_url(async_client.transformations.schema, f"/transformations/schema/{expected_path}")
+    httpx2_mock.add_response(method="GET", url=re.compile(re.escape(url) + r"\?"), json={"items": []})
+
+    cognite_client.transformations.schema.retrieve(destination)
+
+    params = dict(httpx2_mock.get_requests()[0].url.params)
+    params.pop("limit", None)
+    assert params == expected_params
