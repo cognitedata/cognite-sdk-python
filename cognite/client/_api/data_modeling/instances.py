@@ -948,8 +948,12 @@ class InstancesAPI(APIClient):
                     cursors = result.cursors
                     error_backoff.reset()
 
-                    data_is_present = any(len(instances) > 0 for instances in result.data.values())
-                    delay = throttle_seconds if data_is_present else poll_delay_seconds
+                    if result.cursor_caught_up:
+                        # With partial responses, an empty batch does not mean we've caught up:
+                        more_data_available = not all(result.cursor_caught_up.values())
+                    else:
+                        more_data_available = any(len(instances) > 0 for instances in result.data.values())
+                    delay = throttle_seconds if more_data_available else poll_delay_seconds
                     logger.debug(f"Waiting {delay:.2f} seconds before polling sync endpoint again...")
                     await asyncio.sleep(delay)
 
@@ -1680,7 +1684,8 @@ class InstancesAPI(APIClient):
             initial load and only receive live updates.
 
             When using ``"two_phase"``, the backfill phase is over when the number of instances returned is smaller than
-            the limit (including 0).
+            the limit (including 0). ``QueryResult.cursor_caught_up`` tells you directly whether each cursor has caught
+            up, which is the easier way to follow the sync to the end.
 
         Args:
             query (QuerySync): The query for instances.
@@ -1796,6 +1801,7 @@ class InstancesAPI(APIClient):
             cursors=json_payload["nextCursor"],
             typing=json_payload.get("typing"),
             debug=json_payload.get("debug"),
+            cursor_caught_up=json_payload.get("cursorCaughtUp"),
         )
 
     async def sync_with_file_cache(

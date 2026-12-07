@@ -1176,7 +1176,8 @@ class SyncInstancesAPI(SyncAPIClient):
             initial load and only receive live updates.
 
             When using ``"two_phase"``, the backfill phase is over when the number of instances returned is smaller than
-            the limit (including 0).
+            the limit (including 0). ``QueryResult.cursor_caught_up`` tells you directly whether each cursor has caught
+            up, which is the easier way to follow the sync to the end.
 
         Args:
             query (QuerySync): The query for instances.
