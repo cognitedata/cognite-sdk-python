@@ -4,8 +4,10 @@ name: build
 on:
   merge_group:
   pull_request:
-  # Manual runs, e.g. to run integration tests on the full OS/Python matrix for a risky PR. Not needed for
-  # releases (release-please PRs get the full matrix automatically, see RUN_INTEGRATION below). To trigger:
+  # Manual runs, e.g. to run integration tests on the full OS/Python matrix for a risky PR or to pre-check a
+  # release-please PR before queueing it. Releases get the full matrix automatically in the merge queue (see
+  # RUN_INTEGRATION below), but NOT on the release-please PR itself: release-please force-updates that PR on
+  # every merge to master, which would trigger a full run each time. To trigger:
   #   - GitHub UI: Actions tab -> "build" -> "Run workflow" -> pick branch, tick the box
   #   - CLI:       gh workflow run build.yml --ref <branch> -f full_integration=true
   workflow_dispatch:
@@ -63,7 +65,6 @@ jobs:
       - name: Run docs linkcheck
         if: >-
           github.event_name == 'workflow_dispatch'
-          || startsWith(github.head_ref, 'release-please--')
           || startsWith(github.event.merge_group.head_commit.message, 'chore(master): release')
         working-directory: ./docs
         run: uv run make linkcheck SPHINXOPTS="-W"
@@ -97,11 +98,11 @@ jobs:
       # Integration tests hit a shared CDF project, so running them on every matrix cell multiplies load and
       # flakiness. By default only the cell tagged `integration: true` below (windows + lowest supported Python,
       # which is also the cell that reports coverage) runs them; the others run unit tests only. The full matrix
-      # runs integration tests for release-please PRs (both the PR itself and its merge-queue run) and on manual request.
+      # runs integration tests for release-please merge-queue runs and on manual request. Not for the release-please PR
+      # itself, as it is updated on every merge to master.
       RUN_INTEGRATION: >-
         ${{ matrix.integration
         || inputs.full_integration
-        || startsWith(github.head_ref, 'release-please--')
         || startsWith(github.event.merge_group.head_commit.message, 'chore(master): release') }}
     strategy:
       fail-fast: false
