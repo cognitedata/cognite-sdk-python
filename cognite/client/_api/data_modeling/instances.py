@@ -948,8 +948,12 @@ class InstancesAPI(APIClient):
                     cursors = result.cursors
                     error_backoff.reset()
 
-                    data_is_present = any(len(instances) > 0 for instances in result.data.values())
-                    delay = throttle_seconds if data_is_present else poll_delay_seconds
+                    if result.cursor_caught_up:
+                        # With partial responses, an empty batch does not mean we've caught up:
+                        more_data_available = not all(result.cursor_caught_up.values())
+                    else:
+                        more_data_available = any(len(instances) > 0 for instances in result.data.values())
+                    delay = throttle_seconds if more_data_available else poll_delay_seconds
                     logger.debug(f"Waiting {delay:.2f} seconds before polling sync endpoint again...")
                     await asyncio.sleep(delay)
 
