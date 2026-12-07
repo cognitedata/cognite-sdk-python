@@ -1,6 +1,6 @@
 """
 ===============================================================================
-e8d92cf633adb7c40178fe5a5a0cab30
+511a3e83b93a6bb3b9bd681adc613998
 This file is auto-generated from the Async API modules, - do not edit manually!
 ===============================================================================
 """
@@ -21,10 +21,15 @@ from cognite.client.data_classes.workflows import (
     WorkflowStatus,
 )
 from cognite.client.utils._async_helpers import run_sync
+from cognite.client.utils._experimental import FeaturePreviewWarning
 
 if TYPE_CHECKING:
     from cognite.client._api.workflows import WorkflowVersionIdentifier
 from cognite.client.data_classes import ClientCredentials
+
+_FORCE_RERUN_WARNING = FeaturePreviewWarning(
+    api_maturity="alpha", sdk_maturity="alpha", feature_name="Data-aware workflow force_rerun"
+)
 
 
 class SyncWorkflowExecutionAPI(SyncAPIClient):
@@ -81,7 +86,11 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
             metadata (dict | None): Application specific metadata. Keys have a maximum length of 32 characters, values a maximum of 255, and there can be a maximum of 10 key-value pairs.
             client_credentials (ClientCredentials | None): Specific credentials that should be used to trigger the workflow execution. When passed will take precedence over the current credentials.
             nonce (str | None): The nonce to use to bind the session. If not provided, a new session will be created using the given 'client_credentials'. If this is not given, the current credentials will be used.
-            force_rerun (bool): Data-aware manual runs only. When True, reprocess items that already completed with unchanged source data. This overwrites the existing processing-state row and sets it back to IN_PROGRESS. A classic version rejects the field. Defaults to False, which omits the field. Trigger runs ignore it.
+            force_rerun (bool): Reprocess items that already completed with unchanged source data. Only supported for data-aware workflow versions. Defaults to False.
+
+        Note:
+            ``force_rerun`` is in alpha and may change without notice.
+            A classic workflow version rejects the field.
 
         Tip:
             The workflow input can be available in the workflow tasks. For example, if you have a Task with
