@@ -82,7 +82,7 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
             force_rerun (bool): Reprocess items that already completed with unchanged source data. Only supported for data-aware workflow versions. Defaults to False.
 
         Note:
-            ``force_rerun`` is in alpha and may change without notice.
+            ``force_rerun`` is an internal parameter and may change or be removed without notice.
             A classic workflow version rejects the field.
 
         Tip:

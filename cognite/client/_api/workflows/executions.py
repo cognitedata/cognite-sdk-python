@@ -19,7 +19,7 @@ from cognite.client.utils._session import create_session_and_return_nonce
 from cognite.client.utils._url import interpolate_and_url_encode
 
 _FORCE_RERUN_WARNING = FeaturePreviewWarning(
-    api_maturity="alpha",
+    api_maturity="internal",
     sdk_maturity="alpha",
     feature_name="Data-aware workflow force_rerun",
 )
@@ -88,7 +88,7 @@ class WorkflowExecutionAPI(APIClient):
             force_rerun (bool): Reprocess items that already completed with unchanged source data. Only supported for data-aware workflow versions. Defaults to False.
 
         Note:
-            ``force_rerun`` is in alpha and may change without notice.
+            ``force_rerun`` is an internal parameter and may change or be removed without notice.
             A classic workflow version rejects the field.
 
         Tip:
