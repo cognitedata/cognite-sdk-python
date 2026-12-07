@@ -1455,7 +1455,7 @@ class HostedExtractorsAcl(Capability):
 class IntegrationsAcl(Capability):
     _capability_name = "integrationsAcl"
     actions: Sequence[Action]
-    scope: AllScope
+    scope: AllScope | ExternalIdScope | DataDomainScope
 
     class Action(Capability.Action):
         Read = "READ"
@@ -1464,13 +1464,47 @@ class IntegrationsAcl(Capability):
 
     class Scope:
         All = AllScope
+        ExternalId = ExternalIdScope
+        DataDomain = DataDomainScope
 
 
 @dataclass
 class IntegrationConfigsAcl(Capability):
     _capability_name = "integrationConfigsAcl"
     actions: Sequence[Action]
-    scope: AllScope
+    scope: AllScope | ExternalIdScope | DataDomainScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+        ExternalId = ExternalIdScope
+        DataDomain = DataDomainScope
+
+
+@dataclass
+class IntegrationActionsAcl(Capability):
+    _capability_name = "integrationActionsAcl"
+    actions: Sequence[Action]
+    scope: AllScope | ExternalIdScope | DataDomainScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+        ExternalId = ExternalIdScope
+        DataDomain = DataDomainScope
+
+
+@dataclass
+class LimitsAcl(Capability):
+    _capability_name = "limitsAcl"
+    actions: Sequence[Action]
+    scope: AllScope = field(default_factory=AllScope)
 
     class Action(Capability.Action):
         Read = "READ"
