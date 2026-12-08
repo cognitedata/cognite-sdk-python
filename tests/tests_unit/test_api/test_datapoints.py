@@ -1016,6 +1016,21 @@ class TestDeleteDatapoints:
             ]
         } == jsgz_load(mock_delete_datapoints.get_requests()[0].content)
 
+    def test_delete_ranges_is_chunked(
+        self,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        mock_delete_datapoints: HTTPXMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(async_client.time_series.data, "_DELETE_RANGES_LIMIT", 2)
+        # The fixture mocks one response; chunking needs a second one:
+        mock_delete_datapoints.add_response(method="POST", url=re.compile(r".*/timeseries/data/delete"), json={})
+        ranges = [{"id": i, "start": 0, "end": 1} for i in range(1, 4)]
+        cognite_client.time_series.data.delete_ranges(ranges)
+        sizes = [len(jsgz_load(r.content)["items"]) for r in mock_delete_datapoints.get_requests()]
+        assert sizes == [2, 1]
+
     @pytest.mark.parametrize(
         "input_dct, err_suffix",
         (
