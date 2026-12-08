@@ -20,7 +20,8 @@ from cognite.client.data_classes.data_modeling.ids import (
     IndexIdentifier,
     _load_identifier,
 )
-from cognite.client.utils._auxiliary import split_into_chunks
+from cognite.client.utils._auxiliary import no_op, split_into_chunks, unpack_items, unpack_items_in_payload
+from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient
@@ -220,17 +221,23 @@ class ContainersAPI(APIClient):
             for constraint_id in ids
         ]
         limit = self._DELETE_CONSTRAINTS_LIMIT if constraint_or_index == "constraints" else self._DELETE_INDEXES_LIMIT
-        deleted = []
-        for chunk in split_into_chunks(items, limit):
-            res = await self._post(
+        tasks = [
+            AsyncSDKTask(
+                self._post,
                 url_path=f"{self._RESOURCE_PATH}/{constraint_or_index}/delete",
                 json={"items": chunk},
                 semaphore=self._get_semaphore("write_schema"),
             )
-            deleted.extend(res.json()["items"])
+            for chunk in split_into_chunks(items, limit)
+        ]
+        summary = await execute_async_tasks(tasks)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=unpack_items_in_payload,
+            task_list_element_unwrap_fn=no_op,
+        )
         return [
             (ContainerId(space=item["space"], external_id=item["containerExternalId"]), item["identifier"])
-            for item in deleted
+            for item in summary.joined_results(unpack_items)
         ]
 
     async def list(

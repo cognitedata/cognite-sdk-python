@@ -1031,6 +1031,25 @@ class TestDeleteDatapoints:
         sizes = [len(jsgz_load(r.content)["items"]) for r in mock_delete_datapoints.get_requests()]
         assert sizes == [2, 1]
 
+    def test_delete_ranges_reports_failed_chunk(
+        self,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        httpx2_mock: HTTPXMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(async_client.time_series.data, "_DELETE_RANGES_LIMIT", 1)
+        url = get_url(async_client.time_series.data) + "/timeseries/data/delete"
+        httpx2_mock.add_response(method="POST", url=url, json={})
+        httpx2_mock.add_response(
+            method="POST", url=url, status_code=400, json={"error": {"code": 400, "message": "no"}}
+        )
+        ranges = [{"id": i, "start": 0, "end": 1} for i in (1, 2)]
+        with pytest.raises(CogniteAPIError) as exc:
+            cognite_client.time_series.data.delete_ranges(ranges)
+        assert [r["id"] for r in exc.value.successful] == [1]
+        assert [r["id"] for r in exc.value.failed] == [2]
+
     @pytest.mark.parametrize(
         "input_dct, err_suffix",
         (

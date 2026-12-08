@@ -50,8 +50,11 @@ from cognite.client.data_classes.datapoint_aggregates import Aggregate
 from cognite.client.utils._auxiliary import (
     find_duplicates,
     is_positive_int,
+    no_op,
     split_into_chunks,
+    unpack_items_in_payload,
 )
+from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._importing import local_import
@@ -2054,12 +2057,20 @@ class DatapointsAPI(APIClient):
         await self._delete_datapoints_ranges(valid_ranges)
 
     async def _delete_datapoints_ranges(self, delete_range_objects: list[dict]) -> None:
-        for chunk in split_into_chunks(delete_range_objects, self._DELETE_RANGES_LIMIT):
-            await self._post(
+        tasks = [
+            AsyncSDKTask(
+                self._post,
                 url_path=self._RESOURCE_PATH + "/delete",
                 json={"items": chunk},
                 semaphore=self._get_semaphore("delete"),
             )
+            for chunk in split_into_chunks(delete_range_objects, self._DELETE_RANGES_LIMIT)
+        ]
+        summary = await execute_async_tasks(tasks)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=unpack_items_in_payload,
+            task_list_element_unwrap_fn=no_op,
+        )
 
     async def insert_dataframe(self, df: pd.DataFrame, dropna: bool = True) -> None:
         """Insert a dataframe containing datapoints to one or more time series.
