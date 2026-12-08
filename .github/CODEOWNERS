@@ -11,4 +11,4 @@
 */test_simulators/* @cognitedata/starbase @cognitedata/python-sdk-maintainers @cognitedata/data-management
 /tests/tests_integration/test_api/test_extraction_pipelines.py @cognitedata/starbase @cognitedata/python-sdk-maintainers @cognitedata/data-management
 /tests/tests_unit/test_api/test_extractionpipelines.py @cognitedata/starbase @cognitedata/python-sdk-maintainers @cognitedata/data-management
-/tests/tests_unit/test_data_classes/test_extraction_pipipelines.py @cognitedata/starbase @cognitedata/python-sdk-maintainers @cognitedata/data-management
+/tests/tests_unit/test_data_classes/test_extraction_pipelines.py @cognitedata/starbase @cognitedata/python-sdk-maintainers @cognitedata/data-management
