@@ -35,7 +35,8 @@ class ContainersAPI(APIClient):
         self._DELETE_LIMIT = 100
         self._RETRIEVE_LIMIT = 100
         self._CREATE_LIMIT = 100
-        self._DELETE_CONSTRAINTS_OR_INDEXES_LIMIT = 10
+        self._DELETE_CONSTRAINTS_LIMIT = 10
+        self._DELETE_INDEXES_LIMIT = 10
 
     def _get_semaphore(self, operation: Literal["read_schema", "write_schema"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -218,8 +219,9 @@ class ContainersAPI(APIClient):
             }
             for constraint_id in ids
         ]
+        limit = self._DELETE_CONSTRAINTS_LIMIT if constraint_or_index == "constraints" else self._DELETE_INDEXES_LIMIT
         deleted = []
-        for chunk in split_into_chunks(items, self._DELETE_CONSTRAINTS_OR_INDEXES_LIMIT):
+        for chunk in split_into_chunks(items, limit):
             res = await self._post(
                 url_path=f"{self._RESOURCE_PATH}/{constraint_or_index}/delete",
                 json={"items": chunk},
