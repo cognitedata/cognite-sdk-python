@@ -130,8 +130,6 @@ class EntityMatchingAPI(APIClient):
             >>> # async_client = AsyncCogniteClient()  # another option
             >>> client.entity_matching.list(limit=1, name="test")
         """
-        if is_unlimited(limit):
-            limit = 1_000_000_000  # currently no pagination
         filter = drop_none_values(
             {
                 "originalId": original_id,
@@ -141,7 +139,16 @@ class EntityMatchingAPI(APIClient):
                 "classifier": classifier,
             }
         )
-        # NB no pagination support yet
+        if not filter:
+            # Only the GET endpoint supports cursor pagination
+            return await self._list(
+                list_cls=EntityMatchingModelList, resource_cls=EntityMatchingModel, method="GET", limit=limit
+            )
+        # The filter endpoint has no pagination. The API spec claims a max limit of 1000, but the backend happily
+        # loads every model in the project, filters them in Python and slices to whatever limit we send.
+        # So yes, a billion it is xD
+        if is_unlimited(limit):
+            limit = 1_000_000_000
         models = unpack_items(
             await self._post(
                 self._RESOURCE_PATH + "/list",
