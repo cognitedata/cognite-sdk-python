@@ -50,8 +50,11 @@ from cognite.client.data_classes.datapoint_aggregates import Aggregate
 from cognite.client.utils._auxiliary import (
     find_duplicates,
     is_positive_int,
+    no_op,
     split_into_chunks,
+    unpack_items_in_payload,
 )
+from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._importing import local_import
@@ -87,6 +90,7 @@ class DatapointsAPI(APIClient):
         self._DPS_INSERT_LIMIT = 100_000
         self._RETRIEVE_LATEST_LIMIT = 100
         self._POST_DPS_OBJECTS_LIMIT = 10_000
+        self._DELETE_RANGES_LIMIT = 10_000
 
         self.query_validator = _DpsQueryValidator(dps_limit_raw=self._DPS_LIMIT_RAW, dps_limit_agg=self._DPS_LIMIT_AGG)
         self._insert_states_warning = FeaturePreviewWarning(
@@ -2053,10 +2057,19 @@ class DatapointsAPI(APIClient):
         await self._delete_datapoints_ranges(valid_ranges)
 
     async def _delete_datapoints_ranges(self, delete_range_objects: list[dict]) -> None:
-        await self._post(
-            url_path=self._RESOURCE_PATH + "/delete",
-            json={"items": delete_range_objects},
-            semaphore=self._get_semaphore("delete"),
+        tasks = [
+            AsyncSDKTask(
+                self._post,
+                url_path=self._RESOURCE_PATH + "/delete",
+                json={"items": chunk},
+                semaphore=self._get_semaphore("delete"),
+            )
+            for chunk in split_into_chunks(delete_range_objects, self._DELETE_RANGES_LIMIT)
+        ]
+        summary = await execute_async_tasks(tasks)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=unpack_items_in_payload,
+            task_list_element_unwrap_fn=no_op,
         )
 
     async def insert_dataframe(self, df: pd.DataFrame, dropna: bool = True) -> None:

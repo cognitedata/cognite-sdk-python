@@ -28,11 +28,12 @@ from cognite.client.utils._text import convert_all_keys_to_camel_case, to_snake_
 
 TaskStatus: TypeAlias = Literal[
     "in_progress",
-    "cancelled",
+    "canceled",
     "failed",
     "failed_with_terminal_error",
     "completed",
     "completed_with_errors",
+    "scheduled",
     "timed_out",
     "skipped",
 ]
