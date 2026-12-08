@@ -29,6 +29,7 @@ class AgentsAPI(APIClient):
         self._api_subversion = "beta"
         self._CREATE_LIMIT = 1
         self._DELETE_LIMIT = 1
+        self._RETRIEVE_LIMIT = 100
 
     @overload
     async def upsert(self, agents: AgentUpsert) -> Agent: ...

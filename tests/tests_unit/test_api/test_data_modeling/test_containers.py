@@ -14,7 +14,7 @@ from cognite.client.data_classes.data_modeling.containers import (
     RequiresConstraintApply,
     _ContainerFilter,
 )
-from tests.utils import get_url
+from tests.utils import get_url, jsgz_load
 
 if TYPE_CHECKING:
     from pytest_httpx2 import HTTPXMock
@@ -168,3 +168,17 @@ class TestContainersApi:
     def test_container_filter_rejects_invalid_used_for(self) -> None:
         with pytest.raises(TypeError, match="Invalid value for 'used_for'"):
             _ContainerFilter(used_for=123)  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize("kind", ["constraints", "indexes"])
+    def test_delete_constraints_or_indexes_is_chunked(
+        self, kind: str, httpx2_mock: HTTPXMock, cognite_client: CogniteClient, async_client: AsyncCogniteClient
+    ) -> None:
+        url = get_url(async_client.data_modeling.containers) + f"/models/containers/{kind}/delete"
+        ids = [(ContainerId("space", "container"), f"id{i}") for i in range(11)]
+        for chunk in (ids[:10], ids[10:]):
+            items = [{"space": "space", "containerExternalId": "container", "identifier": i} for _, i in chunk]
+            httpx2_mock.add_response(method="POST", url=url, json={"items": items})
+
+        delete = getattr(cognite_client.data_modeling.containers, f"delete_{kind}")
+        assert delete(ids) == ids
+        assert [len(jsgz_load(r.content)["items"]) for r in httpx2_mock.get_requests()] == [10, 1]
