@@ -171,7 +171,7 @@ class TestContainersApi:
 
     @pytest.mark.parametrize("kind", ["constraints", "indexes"])
     def test_delete_constraints_or_indexes_is_chunked(
-        self, kind: str, httpx2_mock: Any, cognite_client: CogniteClient, async_client: AsyncCogniteClient
+        self, kind: str, httpx2_mock: HTTPXMock, cognite_client: CogniteClient, async_client: AsyncCogniteClient
     ) -> None:
         url = get_url(async_client.data_modeling.containers) + f"/models/containers/{kind}/delete"
         ids = [(ContainerId("space", "container"), f"id{i}") for i in range(11)]
