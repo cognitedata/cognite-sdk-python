@@ -6,15 +6,23 @@ from typing import Any, Literal, overload
 
 from cognite.client._api_client import APIClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
-from cognite.client.data_classes.raw import Database, DatabaseList
-from cognite.client.utils._auxiliary import split_into_chunks, unpack_items_in_payload
+from cognite.client.data_classes.raw import Database, DatabaseList, DatabaseWrite
+from cognite.client.utils._auxiliary import split_into_chunks, unpack_items, unpack_items_in_payload
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
+from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._validation import assert_type
 from cognite.client.utils.useful_types import SequenceNotStr
 
 
 class RawDatabasesAPI(APIClient):
     _RESOURCE_PATH = "/raw/dbs"
+    _UPDATE_LIMIT = 1000
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._data_domain_warning = FeaturePreviewWarning(
+            api_maturity="alpha", sdk_maturity="alpha", feature_name="Data domains for Raw databases", pluralize=True
+        )
 
     def _get_semaphore(self, operation: Literal["read", "write", "delete"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -49,16 +57,19 @@ class RawDatabasesAPI(APIClient):
             yield item
 
     @overload
-    async def create(self, name: str) -> Database: ...
+    async def create(self, name: str, data_domain_external_id: str | None = None) -> Database: ...
 
     @overload
-    async def create(self, name: list[str]) -> DatabaseList: ...
+    async def create(self, name: list[str], data_domain_external_id: str | None = None) -> DatabaseList: ...
 
-    async def create(self, name: str | list[str]) -> Database | DatabaseList:
+    async def create(
+        self, name: str | list[str], data_domain_external_id: str | None = None
+    ) -> Database | DatabaseList:
         """`Create one or more databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/createDBs>`_.
 
         Args:
             name (str | list[str]): A db name or list of db names to create.
+            data_domain_external_id (str | None): The external ID of the data domain to create the database(s) in. Leave out to create database(s) that are in no data domain. Alpha: needs data domains enabled for the project, and uses the alpha API.
 
         Returns:
             Database | DatabaseList: Database or list of databases that has been created.
@@ -71,13 +82,88 @@ class RawDatabasesAPI(APIClient):
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.raw.databases.create("db1")
+
+            Create a new database in a data domain:
+
+                >>> res = client.raw.databases.create("db1", data_domain_external_id="my-domain")
         """
         assert_type(name, "name", [str, Sequence])
+        extra: dict[str, Any] = {}
+        api_subversion = None
+        if data_domain_external_id is not None:
+            self._data_domain_warning.warn()
+            extra = {"dataDomainExternalId": data_domain_external_id}
+            api_subversion = "alpha"
         if isinstance(name, str):
-            items: dict[str, Any] | list[dict[str, Any]] = {"name": name}
+            items: dict[str, Any] | list[dict[str, Any]] = {"name": name, **extra}
         else:
-            items = [{"name": n} for n in name]
-        return await self._create_multiple(list_cls=DatabaseList, resource_cls=Database, items=items)
+            items = [{"name": n, **extra} for n in name]
+        return await self._create_multiple(
+            list_cls=DatabaseList, resource_cls=Database, items=items, api_subversion=api_subversion
+        )
+
+    @overload
+    async def update(self, item: DatabaseWrite) -> Database: ...
+
+    @overload
+    async def update(self, item: Sequence[DatabaseWrite]) -> DatabaseList: ...
+
+    async def update(self, item: DatabaseWrite | Sequence[DatabaseWrite]) -> Database | DatabaseList:
+        """`Move one or more databases to another data domain <https://api-docs.cognite.com/20230101/tag/Raw/operation/updateDBs>`_.
+
+        The data domain is the only field of a database that can be updated. It needs WRITE on the whole database in the
+        data domain it is in now and in the one it moves to. Setting the data domain it is in already is allowed and
+        changes nothing. Alpha: needs data domains enabled for the project, and uses the alpha API.
+
+        Args:
+            item (DatabaseWrite | Sequence[DatabaseWrite]): The database(s) to move, with the `data_domain_external_id` to move them to.
+
+        Returns:
+            Database | DatabaseList: The updated database(s).
+
+        Examples:
+
+            Move a database to a data domain:
+
+                >>> from cognite.client import CogniteClient, AsyncCogniteClient
+                >>> from cognite.client.data_classes import DatabaseWrite
+                >>> client = CogniteClient()
+                >>> # async_client = AsyncCogniteClient()  # another option
+                >>> res = client.raw.databases.update(DatabaseWrite("db1", data_domain_external_id="my-domain"))
+        """
+        assert_type(item, "item", [DatabaseWrite, Sequence])
+        single_item = isinstance(item, DatabaseWrite)
+        items = [item] if isinstance(item, DatabaseWrite) else list(item)
+        for db in items:
+            assert_type(db, "item", [DatabaseWrite])
+            if db.data_domain_external_id is None:
+                raise ValueError(f"data_domain_external_id is required to update database {db.name!r}")
+        self._data_domain_warning.warn()
+
+        semaphore = self._get_semaphore("write")
+        tasks = [
+            AsyncSDKTask(
+                self._post,
+                url_path=self._RESOURCE_PATH + "/update",
+                json={
+                    "items": [
+                        {"name": db.name, "update": {"dataDomainExternalId": {"set": db.data_domain_external_id}}}
+                        for db in chunk
+                    ]
+                },
+                api_subversion="alpha",
+                semaphore=semaphore,
+            )
+            for chunk in split_into_chunks(items, self._UPDATE_LIMIT)
+        ]
+        summary = await execute_async_tasks(tasks)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=unpack_items_in_payload, task_list_element_unwrap_fn=lambda el: el["name"]
+        )
+        updated = summary.joined_results(unpack_items)
+        if single_item:
+            return Database._load(updated[0])._maybe_set_client_ref(self._cognite_client)
+        return DatabaseList._load(updated)._maybe_set_client_ref(self._cognite_client)
 
     async def delete(self, name: str | SequenceNotStr[str], recursive: bool = False) -> None:
         """`Delete one or more databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/deleteDBs>`_.

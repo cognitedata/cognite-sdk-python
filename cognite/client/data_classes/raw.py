@@ -250,23 +250,32 @@ class Database(WriteableCogniteResourceWithClientRef["DatabaseWrite"]):
     Args:
         name (str): Unique name of a database.
         created_time (int | None): Time the database was created.
+        data_domain_external_id (str | None): The external ID of the data domain the database belongs to. "UNGOVERNED" for a database that is in no data domain. Only returned when data domains are enabled for the project (alpha).
     """
 
     def __init__(
         self,
         name: str,
         created_time: int | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
         self.name = name
         self.created_time = created_time
+        self.data_domain_external_id = data_domain_external_id
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
-        return cls(name=resource["name"], created_time=resource.get("createdTime"))
+        return cls(
+            name=resource["name"],
+            created_time=resource.get("createdTime"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
+        )
 
     def as_write(self) -> DatabaseWrite:
         """Returns this Database as a DatabaseWrite"""
-        return DatabaseWrite(name=self.name)
+        # UNGOVERNED is what the API returns for a database that is in no data domain, it can not be sent
+        domain = None if self.data_domain_external_id == "UNGOVERNED" else self.data_domain_external_id
+        return DatabaseWrite(name=self.name, data_domain_external_id=domain)
 
     async def tables_async(self, limit: int | None = None) -> TableList:
         """Get the tables in this database.
@@ -289,14 +298,16 @@ class DatabaseWrite(WriteableCogniteResource["DatabaseWrite"]):
 
     Args:
         name (str): Unique name of a database.
+        data_domain_external_id (str | None): The external ID of the data domain to create the database in, or to move it to when used with `client.raw.databases.update`. Leave out to create a database that is in no data domain. Alpha, needs data domains enabled for the project.
     """
 
-    def __init__(self, name: str) -> None:
+    def __init__(self, name: str, data_domain_external_id: str | None = None) -> None:
         self.name = name
+        self.data_domain_external_id = data_domain_external_id
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> DatabaseWrite:
-        return cls(resource["name"])
+        return cls(resource["name"], resource.get("dataDomainExternalId"))
 
     def as_write(self) -> DatabaseWrite:
         """Returns this DatabaseWrite instance."""
