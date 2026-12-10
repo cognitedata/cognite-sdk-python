@@ -255,8 +255,11 @@ class SyntheticDatapointsAPI(APIClient):
         for k, v in variables.items():
             if isinstance(v, TimeSeries | TimeSeriesWrite):
                 try:
-                    instance_id = getattr(v, "instance_id", None)
-                    v = Identifier.load(external_id=v.external_id, instance_id=instance_id).as_primitive()
+                    # Prefer instance_id, as referencing time series by external id is deprecated:
+                    if (instance_id := getattr(v, "instance_id", None)) is not None:
+                        v = Identifier.load(instance_id=instance_id).as_primitive()
+                    else:
+                        v = Identifier.load(external_id=v.external_id).as_primitive()
                 except ValueError:
                     # ^error message wrongly says id is accepted, which it is not
                     raise ValueError(
