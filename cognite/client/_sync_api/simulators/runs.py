@@ -102,7 +102,7 @@ class SyncSimulatorRunsAPI(SyncAPIClient):
             model_revision_external_ids (SequenceNotStr[str] | None): Filter by model revision external ids
             created_time (TimestampRange | None): Filter by created time
             simulation_time (TimestampRange | None): Filter by simulation time
-            sort (SimulationRunsSort | None): The criteria to sort by.
+            sort (SimulationRunsSort | None): The criteria to sort by. Defaults to created time ascending.
 
         Yields:
             SimulationRun | SimulationRunList: yields Simulation Run one by one if chunk is not specified, else SimulatorRunsList objects.
@@ -157,7 +157,7 @@ class SyncSimulatorRunsAPI(SyncAPIClient):
             model_revision_external_ids (SequenceNotStr[str] | None): Filter by model revision external ids
             created_time (TimestampRange | None): Filter by created time
             simulation_time (TimestampRange | None): Filter by simulation time
-            sort (SimulationRunsSort | None): The criteria to sort by.
+            sort (SimulationRunsSort | None): The criteria to sort by. Defaults to created time ascending.
 
         Returns:
             SimulationRunList: List of simulation runs
