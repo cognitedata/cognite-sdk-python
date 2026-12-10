@@ -20,6 +20,7 @@ from cognite.client._api import (
     events,
     files,
     iam,
+    integrations,
     projects,
     raw,
     relationships,
@@ -185,6 +186,13 @@ class TestDocstringExamples:
         run_docstring_tests(ai.tools)
         run_docstring_tests(ai.tools.documents)
         run_docstring_tests(ai.time_series)
+
+    def test_integrations(self) -> None:
+        # Not running the examples in `integrations` itself: the `sync` example loops on `res.more_data`,
+        # which is always truthy for the mocked client.
+        run_docstring_tests(integrations.config)
+        run_docstring_tests(integrations.errors)
+        run_docstring_tests(integrations.history)
 
     def test_simulators(self) -> None:
         run_docstring_tests(simulators)

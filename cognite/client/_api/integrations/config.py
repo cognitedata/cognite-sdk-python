@@ -10,6 +10,7 @@ from cognite.client.data_classes.integrations.config import (
     ConfigRevisionMetadataList,
     ConfigRevisionWrite,
 )
+from cognite.client.exceptions import CogniteAPIError
 from cognite.client.utils._auxiliary import drop_none_values
 from cognite.client.utils._experimental import FeaturePreviewWarning
 
@@ -27,7 +28,7 @@ class IntegrationConfigAPI(APIClient):
         self._LIST_LIMIT = 100
 
     async def create(self, config: ConfigRevision | ConfigRevisionWrite) -> ConfigRevision:
-        """`Create a new configuration revision <https://api-docs.cognite.com/20230101-alpha/tag/Integration-Configuration/operation/new_integration_config>`_
+        """`Create a new configuration revision <https://api-docs.cognite.com/20230101-beta/tag/Integration-Configuration/operation/new_integration_config>`_
 
         Args:
             config (ConfigRevision | ConfigRevisionWrite): Configuration revision to create.
@@ -57,15 +58,15 @@ class IntegrationConfigAPI(APIClient):
         )
         return ConfigRevision._load(response.json())
 
-    async def retrieve(self, external_id: str, revision: int | None = None) -> ConfigRevision:
-        """`Retrieve a specific configuration revision, or the latest by default <https://api-docs.cognite.com/20230101-alpha/tag/Integration-Configuration/operation/get_integration_config>`_
+    async def retrieve(self, external_id: str, revision: int | None = None) -> ConfigRevision | None:
+        """`Retrieve a specific configuration revision, or the latest by default <https://api-docs.cognite.com/20230101-beta/tag/Integration-Configuration/operation/get_integration_config>`_
 
         Args:
             external_id (str): External id of the integration to retrieve config from.
             revision (int | None): Optionally specify a revision number to retrieve. Defaults to the latest revision.
 
         Returns:
-            ConfigRevision: Retrieved configuration revision
+            ConfigRevision | None: Retrieved configuration revision, or None if no such integration or revision exists.
 
         Examples:
 
@@ -77,29 +78,35 @@ class IntegrationConfigAPI(APIClient):
                 >>> res = client.integrations.config.retrieve("my-integration")
         """
         self._warning.warn()
-        response = await self._get(
-            self._RESOURCE_PATH,
-            params=drop_none_values({"externalId": external_id, "revision": revision}),
-            headers=self._beta_version_header(),
-            semaphore=self._get_semaphore("read"),
-        )
+        try:
+            response = await self._get(
+                self._RESOURCE_PATH,
+                params=drop_none_values({"externalId": external_id, "revision": revision}),
+                headers=self._beta_version_header(),
+                semaphore=self._get_semaphore("read"),
+            )
+        except CogniteAPIError as e:
+            if e.code == 404:
+                return None
+            raise
         return ConfigRevision._load(response.json())
 
-    async def list(
-        self, external_id: str | None = None, limit: int | None = DEFAULT_LIMIT_READ
-    ) -> ConfigRevisionMetadataList:
-        """`List configuration revisions <https://api-docs.cognite.com/20230101-alpha/tag/Integration-Configuration/operation/list_integration_configs>`_
+    async def list(self, external_id: str | None = None, limit: int = DEFAULT_LIMIT_READ) -> ConfigRevisionMetadataList:
+        """`List configuration revisions <https://api-docs.cognite.com/20230101-beta/tag/Integration-Configuration/operation/list_integration_configs>`_
 
         Lists metadata about configuration revisions (without the config contents itself), ordered by revision
         number descending.
 
         Note:
-            This endpoint does not support cursor-based pagination: it always returns up to `limit` of the most
-            recent revisions in a single page (server-side capped at 100).
+            This endpoint does not support cursor-based pagination: it returns the most recent revisions in a single
+            page, capped server-side at 100.
 
         Args:
             external_id (str | None): Only return config revisions for the integration with this external id.
-            limit (int | None): Maximum number of config revisions to return. Defaults to 25. Set to -1, float("inf") or None to return all items (at most 100, see note above).
+            limit (int): Maximum number of config revisions to return, between 1 and 100. Defaults to 25. Since the endpoint returns at most 100 revisions, -1, float("inf") and None are not supported.
+
+        Raises:
+            ValueError: If `limit` is not an integer between 1 and 100.
 
         Returns:
             ConfigRevisionMetadataList: List of configuration revision metadata
@@ -113,6 +120,10 @@ class IntegrationConfigAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.integrations.config.list(external_id="my-integration")
         """
+        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= self._LIST_LIMIT:
+            raise ValueError(
+                f"limit must be an integer between 1 and {self._LIST_LIMIT} (the maximum this endpoint returns), got {limit!r}"
+            )
         self._warning.warn()
         return await self._list(
             method="GET",

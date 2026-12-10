@@ -81,21 +81,6 @@ class TestIntegrationConfig:
         assert "externalId=my-integration" in str(request.url)
         assert "limit=25" in str(request.url)
 
-    def test_list_all(
-        self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, httpx2_mock: HTTPXMock
-    ) -> None:
-        url_pattern = re.compile(
-            re.escape(get_url(async_client.integrations.config, "/integrations/config/revisions")) + r"(?:\?.*)?$"
-        )
-        httpx2_mock.add_response(method="GET", url=url_pattern, json={"items": [CONFIG_REVISION_METADATA_RESPONSE]})
-
-        res = cognite_client.integrations.config.list(external_id="my-integration", limit=-1)
-
-        assert len(res) == 1
-        requests = httpx2_mock.get_requests()
-        assert len(requests) == 1
-        assert "limit=100" in str(requests[0].url)
-
     def test_retrieve_without_revision_sends_no_revision_param(
         self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, httpx2_mock: HTTPXMock
     ) -> None:
@@ -124,7 +109,7 @@ class TestIntegrationConfig:
         assert isinstance(res, ConfigRevisionMetadataList)
         assert len(res) == 0
 
-    def test_retrieve_not_found_raises(
+    def test_retrieve_not_found_returns_none(
         self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, httpx2_mock: HTTPXMock
     ) -> None:
         url_pattern = re.compile(
@@ -137,13 +122,39 @@ class TestIntegrationConfig:
             json={"error": {"code": 404, "message": "Config revision not found"}},
         )
 
-        with pytest.raises(CogniteAPIError) as exc_info:
-            cognite_client.integrations.config.retrieve("missing-integration", revision=99)
+        res = cognite_client.integrations.config.retrieve("missing-integration", revision=99)
 
-        assert exc_info.value.code == 404
+        assert res is None
         assert len(httpx2_mock.get_requests()) == 1
 
-    def test_list_limit_above_max_is_capped(
+    def test_retrieve_other_errors_still_raise(
+        self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, httpx2_mock: HTTPXMock
+    ) -> None:
+        url_pattern = re.compile(
+            re.escape(get_url(async_client.integrations.config, "/integrations/config")) + r"(?:\?.*)?$"
+        )
+        httpx2_mock.add_response(
+            method="GET", url=url_pattern, status_code=403, json={"error": {"code": 403, "message": "Forbidden"}}
+        )
+
+        with pytest.raises(CogniteAPIError) as exc_info:
+            cognite_client.integrations.config.retrieve("my-integration")
+
+        assert exc_info.value.code == 403
+
+    @pytest.mark.parametrize("limit", [0, -1, 101, 150, float("inf"), None])
+    def test_list_invalid_limit_raises_without_request(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        limit: int | float | None,
+    ) -> None:
+        with pytest.raises(ValueError, match="limit must be an integer between 1 and 100"):
+            cognite_client.integrations.config.list(external_id="my-integration", limit=limit)  # type: ignore[arg-type]
+
+        assert httpx2_mock.get_requests() == []
+
+    def test_list_max_limit_is_accepted(
         self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, httpx2_mock: HTTPXMock
     ) -> None:
         url_pattern = re.compile(
@@ -151,7 +162,7 @@ class TestIntegrationConfig:
         )
         httpx2_mock.add_response(method="GET", url=url_pattern, json={"items": [CONFIG_REVISION_METADATA_RESPONSE]})
 
-        res = cognite_client.integrations.config.list(external_id="my-integration", limit=150)
+        res = cognite_client.integrations.config.list(external_id="my-integration", limit=100)
 
         assert len(res) == 1
         requests = httpx2_mock.get_requests()
