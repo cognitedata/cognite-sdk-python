@@ -5,9 +5,13 @@ from dataclasses import dataclass
 from typing import Any, Self
 
 from cognite.client.data_classes._base import (
+    CogniteListUpdate,
+    CognitePrimitiveUpdate,
     CogniteResource,
     CogniteResourceList,
+    CogniteUpdate,
     ExternalIDTransformerMixin,
+    PropertySpec,
     WriteableCogniteResource,
     WriteableCogniteResourceList,
 )
@@ -203,6 +207,67 @@ class DataProduct(WriteableCogniteResource["DataProductWrite"]):
             tags=self.tags,
             instance_scope=self.instance_scope,
         )
+
+
+class DataProductUpdate(CogniteUpdate):
+    """Changes to apply to a data product.
+
+    Args:
+        external_id (str): The external ID of the data product to update.
+    """
+
+    def __init__(self, external_id: str) -> None:
+        super().__init__(external_id=external_id)
+
+    class _PrimitiveUpdate(CognitePrimitiveUpdate):
+        def set(self, value: Any) -> DataProductUpdate:
+            return self._set(value)
+
+    class _ListUpdate(CogniteListUpdate):
+        def set(self, value: str | Sequence[str]) -> DataProductUpdate:
+            return self._set(wrap_single(value))
+
+        def add(self, value: str | Sequence[str]) -> DataProductUpdate:
+            return self._add(wrap_single(value))
+
+        def remove(self, value: str | Sequence[str]) -> DataProductUpdate:
+            return self._remove(wrap_single(value))
+
+    class _InstanceScopeUpdate(CogniteListUpdate):
+        def set(self, value: Sequence[InstanceScope]) -> DataProductUpdate:
+            return self._set([scope.dump() for scope in value])
+
+    @property
+    def name(self) -> _PrimitiveUpdate:
+        return DataProductUpdate._PrimitiveUpdate(self, "name")
+
+    @property
+    def description(self) -> _PrimitiveUpdate:
+        return DataProductUpdate._PrimitiveUpdate(self, "description")
+
+    @property
+    def is_governed(self) -> _PrimitiveUpdate:
+        return DataProductUpdate._PrimitiveUpdate(self, "isGoverned")
+
+    @property
+    def tags(self) -> _ListUpdate:
+        return DataProductUpdate._ListUpdate(self, "tags")
+
+    @property
+    def instance_scope(self) -> _InstanceScopeUpdate:
+        """Replaces the instance scope of all views of the data product. Views left out lose their instance scope."""
+        return DataProductUpdate._InstanceScopeUpdate(self, "instanceScope")
+
+    @classmethod
+    def _get_update_properties(cls, item: CogniteResource | None = None) -> list[PropertySpec]:
+        return [
+            PropertySpec("name", is_nullable=False),
+            PropertySpec("description", is_nullable=True),
+            PropertySpec("is_governed", is_nullable=False),
+            PropertySpec("tags", is_list=True),
+            # Always replaced, never patched with 'add':
+            PropertySpec("instance_scope", is_nullable=False),
+        ]
 
 
 class DataProductWriteList(CogniteResourceList[DataProductWrite], ExternalIDTransformerMixin):
