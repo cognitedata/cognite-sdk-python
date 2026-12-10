@@ -7,6 +7,9 @@ from typing import Any, Self
 from cognite.client.data_classes._base import (
     CogniteResource,
     CogniteResourceList,
+    ExternalIDTransformerMixin,
+    WriteableCogniteResource,
+    WriteableCogniteResourceList,
 )
 from cognite.client.data_classes.data_modeling.ids import ViewId
 from cognite.client.utils._auxiliary import wrap_single
@@ -63,3 +66,151 @@ class InstanceScope(CogniteResource):
 
 class InstanceScopeList(CogniteResourceList[InstanceScope]):
     _RESOURCE = InstanceScope
+
+
+class DataProductWrite(WriteableCogniteResource["DataProductWrite"]):
+    """A data product is a governance layer around data modeling: a curated set of views with clear ownership,
+    metadata and access patterns. This is the write/request format of the data product.
+
+    Args:
+        external_id (str): Data product external identifier.
+        name (str): Human-readable name of the data product.
+        schema_space (str | None): The schema space where the data product's views will be located. The space is created if it doesn't exist. Defaults to the data product's external ID.
+        description (str | None): A description of the data product.
+        is_governed (bool | None): Whether the data product follows governance policies and standards. Defaults to False.
+        tags (str | Sequence[str] | None): One or more distinct tags for categorization and filtering.
+        instance_scope (Sequence[InstanceScope] | None): The instances that may be accessed through each view of this data product.
+    """
+
+    def __init__(
+        self,
+        external_id: str,
+        name: str,
+        schema_space: str | None = None,
+        description: str | None = None,
+        is_governed: bool | None = None,
+        tags: str | Sequence[str] | None = None,
+        instance_scope: Sequence[InstanceScope] | None = None,
+    ) -> None:
+        self.external_id = external_id
+        self.name = name
+        self.schema_space = schema_space
+        self.description = description
+        self.is_governed = is_governed
+        self.tags = None if tags is None else wrap_single(tags)
+        self.instance_scope = instance_scope
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            external_id=resource["externalId"],
+            name=resource["name"],
+            schema_space=resource.get("schemaSpace"),
+            description=resource.get("description"),
+            is_governed=resource.get("isGoverned"),
+            tags=resource.get("tags"),
+            instance_scope=InstanceScopeList._load_if(resource.get("instanceScope")),
+        )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        if self.instance_scope is not None:
+            output["instanceScope" if camel_case else "instance_scope"] = [
+                scope.dump(camel_case) for scope in self.instance_scope
+            ]
+        return output
+
+    def as_write(self) -> DataProductWrite:
+        return self
+
+
+class DataProduct(WriteableCogniteResource["DataProductWrite"]):
+    """A data product is a governance layer around data modeling: a curated set of views with clear ownership,
+    metadata and access patterns. This is the read/response format of the data product.
+
+    Args:
+        external_id (str): Data product external identifier.
+        name (str): Human-readable name of the data product.
+        schema_space (str): The schema space where the data product's views are located.
+        is_governed (bool): Whether the data product follows governance policies and standards.
+        tags (Sequence[str]): A list of distinct tags for categorization and filtering.
+        domains (Sequence[str]): External IDs of the data domains this data product is derived from.
+        created_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        last_updated_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        description (str | None): A description of the data product.
+        roles (Sequence[str] | None): External IDs of the roles defined for this data product.
+        instance_scope (Sequence[InstanceScope] | None): The instances that may be accessed through each view of this data product.
+    """
+
+    def __init__(
+        self,
+        external_id: str,
+        name: str,
+        schema_space: str,
+        is_governed: bool,
+        tags: Sequence[str],
+        domains: Sequence[str],
+        created_time: int,
+        last_updated_time: int,
+        description: str | None = None,
+        roles: Sequence[str] | None = None,
+        instance_scope: Sequence[InstanceScope] | None = None,
+    ) -> None:
+        self.external_id = external_id
+        self.name = name
+        self.schema_space = schema_space
+        self.is_governed = is_governed
+        self.tags = tags
+        self.domains = domains
+        self.created_time = created_time
+        self.last_updated_time = last_updated_time
+        self.description = description
+        self.roles = roles
+        self.instance_scope = instance_scope
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            external_id=resource["externalId"],
+            name=resource["name"],
+            schema_space=resource["schemaSpace"],
+            is_governed=resource["isGoverned"],
+            tags=resource["tags"],
+            domains=resource["domains"],
+            created_time=resource["createdTime"],
+            last_updated_time=resource["lastUpdatedTime"],
+            description=resource.get("description"),
+            roles=resource.get("roles"),
+            instance_scope=InstanceScopeList._load_if(resource.get("instanceScope")),
+        )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output = super().dump(camel_case)
+        output["tags"] = list(self.tags)
+        if self.instance_scope is not None:
+            output["instanceScope" if camel_case else "instance_scope"] = [
+                scope.dump(camel_case) for scope in self.instance_scope
+            ]
+        return output
+
+    def as_write(self) -> DataProductWrite:
+        return DataProductWrite(
+            external_id=self.external_id,
+            name=self.name,
+            schema_space=self.schema_space,
+            description=self.description,
+            is_governed=self.is_governed,
+            tags=self.tags,
+            instance_scope=self.instance_scope,
+        )
+
+
+class DataProductWriteList(CogniteResourceList[DataProductWrite], ExternalIDTransformerMixin):
+    _RESOURCE = DataProductWrite
+
+
+class DataProductList(WriteableCogniteResourceList[DataProductWrite, DataProduct], ExternalIDTransformerMixin):
+    _RESOURCE = DataProduct
+
+    def as_write(self) -> DataProductWriteList:
+        return DataProductWriteList([item.as_write() for item in self.data])
