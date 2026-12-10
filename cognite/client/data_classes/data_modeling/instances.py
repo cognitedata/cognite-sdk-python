@@ -24,13 +24,12 @@ from typing import (
     Generic,
     Literal,
     NoReturn,
+    Self,
     TypeAlias,
     TypeVar,
     cast,
     overload,
 )
-
-from typing_extensions import Self
 
 from cognite.client._constants import OMITTED, Omitted
 from cognite.client.data_classes._base import (

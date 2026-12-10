@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client._api.agents import AgentsAPI
 from cognite.client._api.ai import AIAPI
+from cognite.client._api.ai.time_series import AITimeSeriesAPI
 from cognite.client._api.ai.tools import AIToolsAPI
 from cognite.client._api.ai.tools.documents import AIDocumentsAPI
 from cognite.client._api.annotations import AnnotationsAPI
@@ -62,6 +63,7 @@ from cognite.client._api.org_apis.principals import PrincipalsAPI
 from cognite.client._api.postgres_gateway import PostgresGatewaysAPI
 from cognite.client._api.postgres_gateway.tables import TablesAPI as PostgresTablesAPI
 from cognite.client._api.postgres_gateway.users import UsersAPI as PostgresUsersAPI
+from cognite.client._api.projects import ProjectsAPI
 from cognite.client._api.raw import RawAPI
 from cognite.client._api.raw.databases import RawDatabasesAPI
 from cognite.client._api.raw.rows import RawRowsAPI
@@ -101,6 +103,7 @@ from cognite.client._api.workflows.triggers import WorkflowTriggerAPI
 from cognite.client._api.workflows.versions import WorkflowVersionAPI
 from cognite.client._sync_api.agents.agents import SyncAgentsAPI
 from cognite.client._sync_api.ai import SyncAIAPI
+from cognite.client._sync_api.ai.time_series import SyncAITimeSeriesAPI
 from cognite.client._sync_api.ai.tools import SyncAIToolsAPI
 from cognite.client._sync_api.ai.tools.documents import SyncAIDocumentsAPI
 from cognite.client._sync_api.annotations import SyncAnnotationsAPI
@@ -155,6 +158,7 @@ from cognite.client._sync_api.org_apis.principals import SyncPrincipalsAPI
 from cognite.client._sync_api.postgres_gateway import SyncPostgresGatewaysAPI
 from cognite.client._sync_api.postgres_gateway.tables import SyncTablesAPI as SyncPostgresTablesAPI
 from cognite.client._sync_api.postgres_gateway.users import SyncUsersAPI as SyncPostgresUsersAPI
+from cognite.client._sync_api.projects import SyncProjectsAPI
 from cognite.client._sync_api.raw import SyncRawAPI
 from cognite.client._sync_api.raw.databases import SyncRawDatabasesAPI
 from cognite.client._sync_api.raw.rows import SyncRawRowsAPI
@@ -265,7 +269,8 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
 
         ai_tools_documents = create_autospec(AIDocumentsAPI, instance=True, spec_set=True)
         ai_tools = create_autospec(AIToolsAPI, instance=True, documents=ai_tools_documents)
-        self.ai = create_autospec(AIAPI, instance=True, tools=ai_tools)
+        ai_time_series = create_autospec(AITimeSeriesAPI, instance=True, spec_set=True)
+        self.ai = create_autospec(AIAPI, instance=True, tools=ai_tools, time_series=ai_time_series)
         flip_spec_set_on(self.ai, ai_tools)
 
         self.agents = create_autospec(AgentsAPI, instance=True, spec_set=True)
@@ -410,6 +415,8 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
         )
         flip_spec_set_on(self.postgres_gateway)
 
+        self.projects = create_autospec(ProjectsAPI, instance=True, spec_set=True)
+
         three_d_asset_mappings = create_autospec(ThreeDAssetMappingAPI, instance=True, spec_set=True)
         three_d_files = create_autospec(ThreeDFilesAPI, instance=True, spec_set=True)
         three_d_models = create_autospec(ThreeDModelsAPI, instance=True, spec_set=True)
@@ -487,7 +494,8 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
 
         ai_tools_documents = create_autospec(SyncAIDocumentsAPI, instance=True, spec_set=True)
         ai_tools = create_autospec(SyncAIToolsAPI, instance=True, documents=ai_tools_documents)
-        self.ai = create_autospec(SyncAIAPI, instance=True, tools=ai_tools)
+        ai_time_series = create_autospec(SyncAITimeSeriesAPI, instance=True, spec_set=True)
+        self.ai = create_autospec(SyncAIAPI, instance=True, tools=ai_tools, time_series=ai_time_series)
         flip_spec_set_on(self.ai, ai_tools)
 
         self.agents = create_autospec(SyncAgentsAPI, instance=True, spec_set=True)
@@ -631,6 +639,8 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             SyncPostgresGatewaysAPI, instance=True, users=pg_gw_users, tables=pg_gw_tables
         )
         flip_spec_set_on(self.postgres_gateway)
+
+        self.projects = create_autospec(SyncProjectsAPI, instance=True, spec_set=True)
 
         three_d_asset_mappings = create_autospec(Sync3DAssetMappingAPI, instance=True, spec_set=True)
         three_d_files = create_autospec(Sync3DFilesAPI, instance=True, spec_set=True)

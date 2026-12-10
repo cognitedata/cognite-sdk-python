@@ -330,7 +330,7 @@ class Sync3DRevisionsAPI(SyncAPIClient):
         )
 
     def list_ancestor_nodes(
-        self, model_id: int, revision_id: int, node_id: int | None = None, limit: int | None = DEFAULT_LIMIT_READ
+        self, model_id: int, revision_id: int, node_id: int, limit: int | None = DEFAULT_LIMIT_READ
     ) -> ThreeDNodeList:
         """
         `Retrieves a list of ancestor nodes of a given node, including itself, in the hierarchy of the 3D model <https://api-docs.cognite.com/20230101/tag/3D-Model-Revisions/operation/get3DNodeAncestors>`_.
@@ -338,7 +338,7 @@ class Sync3DRevisionsAPI(SyncAPIClient):
         Args:
             model_id (int): Id of the model.
             revision_id (int): Id of the revision.
-            node_id (int | None): ID of the node to get the ancestors of.
+            node_id (int): ID of the node to get the ancestors of.
             limit (int | None): Maximum number of nodes to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
 
         Returns:

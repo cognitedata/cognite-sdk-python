@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from types import MappingProxyType
 
 import pytest
@@ -221,7 +221,7 @@ class TestRecordsAPIIngest:
             sources=[
                 RecordSource(
                     ContainerId("sp", "container-x"),
-                    {"event_time": datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=timezone.utc)},
+                    {"event_time": datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=UTC)},
                 )
             ],
         )
@@ -1176,7 +1176,7 @@ class TestRecordDTOs:
     def test_time_range_serializes_aware_datetime_as_iso_with_milliseconds(self) -> None:
         cet = timezone(timedelta(hours=1))
         time_range = TimeRange(
-            gte=datetime(2026, 1, 1, tzinfo=timezone.utc), lt=datetime(2026, 1, 1, 1, 0, 0, 999999, tzinfo=cet)
+            gte=datetime(2026, 1, 1, tzinfo=UTC), lt=datetime(2026, 1, 1, 1, 0, 0, 999999, tzinfo=cet)
         )
         assert time_range.dump() == {"gte": "2026-01-01T00:00:00.000+00:00", "lt": "2026-01-01T01:00:00.999+01:00"}
 
@@ -1185,19 +1185,19 @@ class TestRecordDTOs:
 
     def test_time_range_serializes_datetime_assigned_after_init(self) -> None:
         time_range = TimeRange(gte=1)
-        time_range.lte = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        time_range.lte = datetime(2026, 1, 1, tzinfo=UTC)
         assert time_range.dump() == {"gte": 1, "lte": "2026-01-01T00:00:00.000+00:00"}
         json.dumps(time_range.dump())  # must not raise
 
     def test_time_range_keeps_datetime_attribute(self) -> None:
-        when = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        when = datetime(2026, 1, 1, tzinfo=UTC)
         assert TimeRange(gte=when).gte == when
 
     def test_time_range_passes_strings_through(self) -> None:
         assert TimeRange(gt="2026-01-01T00:00:00.000Z").dump() == {"gt": "2026-01-01T00:00:00.000Z"}
 
     def test_record_source_dump_serializes_datetime_and_date(self) -> None:
-        when = datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=timezone.utc)
+        when = datetime(2026, 1, 2, 3, 4, 5, 678901, tzinfo=UTC)
         source = RecordSource(
             ContainerId("sp", "c"),
             {"event_time": when, "day": date(2026, 1, 2), "times": [when, when], "temp": 22.5},
@@ -1513,3 +1513,15 @@ class TestRecordsAggregateWithViews:
     )
     def test_aggregate_property_references(self, property_: PropertyPath) -> None:
         assert Average(property_).dump() == {"avg": {"property": ["my_space", "my_view/v1", "temperature"]}}
+
+
+class TestTimeRangeBounds:
+    @pytest.mark.parametrize(
+        "kwargs", [{"gte": 1, "gt": 2}, {"lte": 1, "lt": 2}, {"gte": 1, "gt": 2, "lt": 3, "lte": 4}]
+    )
+    def test_time_range_rejects_two_bounds_on_the_same_side(self, kwargs: dict) -> None:
+        with pytest.raises(ValueError, match=r"lower|upper"):
+            TimeRange(**kwargs)
+
+    def test_time_range_allows_one_bound_on_each_side(self) -> None:
+        assert TimeRange(gt=1, lte=2).dump() == {"gt": 1, "lte": 2}

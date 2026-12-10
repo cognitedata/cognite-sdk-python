@@ -4,9 +4,7 @@ from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal, TypeAlias
-
-from typing_extensions import Self
+from typing import Any, Literal, Self, TypeAlias
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -337,6 +335,10 @@ class TimeRange(CogniteResource):
         lte: int | str | datetime | None = None,
         lt: int | str | datetime | None = None,
     ) -> None:
+        if gte is not None and gt is not None:
+            raise ValueError("Provide at most one lower bound: 'gte' or 'gt', not both.")
+        if lte is not None and lt is not None:
+            raise ValueError("Provide at most one upper bound: 'lte' or 'lt', not both.")
         self.gte = gte
         self.gt = gt
         self.lte = lte

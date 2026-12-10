@@ -20,6 +20,7 @@ from cognite.client._api import (
     events,
     files,
     iam,
+    projects,
     raw,
     relationships,
     sequences,
@@ -122,6 +123,9 @@ class TestDocstringExamples:
     def test_iam(self) -> None:
         run_docstring_tests(iam)
 
+    def test_projects(self) -> None:
+        run_docstring_tests(projects)
+
     @pytest.mark.dsl
     def test_sequences(self) -> None:
         run_docstring_tests(sequences)
@@ -180,6 +184,10 @@ class TestDocstringExamples:
         run_docstring_tests(ai)
         run_docstring_tests(ai.tools)
         run_docstring_tests(ai.tools.documents)
+
+    @pytest.mark.dsl
+    def test_ai_time_series(self) -> None:
+        run_docstring_tests(ai.time_series)
 
     def test_simulators(self) -> None:
         run_docstring_tests(simulators)

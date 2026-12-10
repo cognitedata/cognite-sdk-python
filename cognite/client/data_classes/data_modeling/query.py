@@ -4,9 +4,7 @@ from abc import ABC
 from collections import UserDict
 from collections.abc import Mapping, MutableMapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Generic, Literal, TypeVar
-
-from typing_extensions import Never, Self, assert_never
+from typing import TYPE_CHECKING, Any, Generic, Literal, Never, Self, TypeVar, assert_never
 
 from cognite.client.data_classes._base import CogniteResource, UnknownCogniteResource
 from cognite.client.data_classes.data_modeling.ids import ContainerId, PropertyId, ViewId, ViewIdentifier
@@ -233,6 +231,7 @@ class QuerySync(QueryBase["ResultSetExpressionSync", SelectSync]):
         parameters (Mapping[str, PropertyValue]): Values in filters can be parameterised. Parameters are provided as part of the query object, and referenced in the filter itself.
         cursors (Mapping[str, str | None]): A dictionary of cursors to use in the query. These allow for pagination.
         allow_expired_cursors_and_accept_missed_deletes (bool): Sync cursors expire after 3 days because soft-deleted instances are cleaned up after this grace period, so a client using a cursor older than that risks missing deletes. If set to True, the API will allow the use of expired cursors.
+        allow_partial_response (bool): By default, every batch is full (has ``limit`` instances) until the cursor has caught up. If set to True, the API may return batches with fewer instances before it has caught up, which can lower latency. Use ``QueryResult.cursor_caught_up`` to tell whether a cursor has caught up, instead of comparing the batch size with the limit.
 
     Examples:
 
@@ -254,6 +253,7 @@ class QuerySync(QueryBase["ResultSetExpressionSync", SelectSync]):
     """
 
     allow_expired_cursors_and_accept_missed_deletes: bool = False
+    allow_partial_response: bool = False
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
         output = super().dump(camel_case)
@@ -264,6 +264,8 @@ class QuerySync(QueryBase["ResultSetExpressionSync", SelectSync]):
                 else "allow_expired_cursors_and_accept_missed_deletes"
             )
             output[key] = self.allow_expired_cursors_and_accept_missed_deletes
+        if self.allow_partial_response:
+            output["allowPartialResponse" if camel_case else "allow_partial_response"] = True
         return output
 
     @classmethod
@@ -272,6 +274,7 @@ class QuerySync(QueryBase["ResultSetExpressionSync", SelectSync]):
         base.allow_expired_cursors_and_accept_missed_deletes = resource.get(
             "allowExpiredCursorsAndAcceptMissedDeletes", False
         )
+        base.allow_partial_response = resource.get("allowPartialResponse", False)
         return base
 
 
@@ -716,6 +719,7 @@ class QueryResult(UserDict):
     def __init__(self, *args: Any, **kwargs: Any):
         super().__init__(*args, **kwargs)
         self._debug: DebugInfo | None = None
+        self._cursor_caught_up: dict[str, bool] = {}
 
     def __getitem__(self, item: str) -> NodeListWithCursor | EdgeListWithCursor:
         return super().__getitem__(item)
@@ -728,6 +732,12 @@ class QueryResult(UserDict):
     def debug(self) -> DebugInfo | None:
         return self._debug
 
+    @property
+    def cursor_caught_up(self) -> dict[str, bool]:
+        """For sync, whether each result expression's cursor has caught up, i.e. has no more data immediately
+        available. Empty for query results."""
+        return self._cursor_caught_up
+
     @classmethod
     def load(
         cls,
@@ -736,10 +746,12 @@ class QueryResult(UserDict):
         cursors: dict[str, Any],
         typing: dict[str, Any] | None = None,
         debug: dict[str, Any] | None = None,
+        cursor_caught_up: dict[str, bool] | None = None,
     ) -> QueryResult:
         from cognite.client.data_classes.data_modeling.debug import DebugInfo
 
         instance = cls()
+        instance._cursor_caught_up = cursor_caught_up or {}
         typing_nodes = TypeInformation._load(typing["nodes"]) if typing and "nodes" in typing else None
         typing_edges = TypeInformation._load(typing["edges"]) if typing and "edges" in typing else None
 

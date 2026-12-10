@@ -689,8 +689,8 @@ class SyncInstancesAPI(SyncAPIClient):
             Using helper function to create valid graphql timestamp for a datetime object:
 
                 >>> from cognite.client.utils import datetime_to_ms_iso_timestamp
-                >>> from datetime import datetime, timezone
-                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=timezone.utc)
+                >>> from datetime import UTC, datetime
+                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=UTC)
                 >>> data_model_timestamp = datetime_to_ms_iso_timestamp(
                 ...     my_date
                 ... )  # "2020-03-14T15:09:26.535+00:00"
@@ -1176,7 +1176,8 @@ class SyncInstancesAPI(SyncAPIClient):
             initial load and only receive live updates.
 
             When using ``"two_phase"``, the backfill phase is over when the number of instances returned is smaller than
-            the limit (including 0).
+            the limit (including 0). ``QueryResult.cursor_caught_up`` tells you directly whether each cursor has caught
+            up, which is the easier way to follow the sync to the end.
 
         Args:
             query (QuerySync): The query for instances.

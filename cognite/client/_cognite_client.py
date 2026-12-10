@@ -24,6 +24,7 @@ from cognite.client._api.labels import LabelsAPI
 from cognite.client._api.limits import LimitsAPI
 from cognite.client._api.metering import MeteringAPI
 from cognite.client._api.postgres_gateway import PostgresGatewaysAPI
+from cognite.client._api.projects import ProjectsAPI
 from cognite.client._api.raw import RawAPI
 from cognite.client._api.relationships import RelationshipsAPI
 from cognite.client._api.sequences import SequencesAPI
@@ -50,6 +51,7 @@ if TYPE_CHECKING:
 
 
 if _should_build_docs := os.getenv("BUILD_COGNITE_SDK_DOCS") == "true":
+    from cognite.client._api.ai.time_series import AITimeSeriesAPI
     from cognite.client._api.ai.tools import AIToolsAPI
     from cognite.client._api.ai.tools.documents import AIDocumentsAPI
     from cognite.client._api.data_modeling.containers import ContainersAPI
@@ -178,6 +180,8 @@ class AsyncCogniteClient:
         self.units = UnitAPI(self._config, self._API_VERSION, self)
         self.simulators = SimulatorsAPI(self._config, self._API_VERSION, self)
         self.integrations = IntegrationsAPI(self._config, self._API_VERSION, self)
+        # ProjectsAPI uses the cluster base_url directly (not the project-scoped one), so we pass `api_version=None`:
+        self.projects = ProjectsAPI(self._config, api_version=None, cognite_client=self)
         # APIs just using base_url:
         self._api_client = APIClient(self._config, api_version=None, cognite_client=self)
 
@@ -396,6 +400,7 @@ class AsyncCogniteClient:
 def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.agents = AgentsAPI  # type: ignore
     AsyncCogniteClient.ai = AIAPI  # type: ignore
+    AsyncCogniteClient.ai.time_series = AITimeSeriesAPI  # type: ignore
     AsyncCogniteClient.ai.tools = AIToolsAPI  # type: ignore
     AsyncCogniteClient.ai.tools.documents = AIDocumentsAPI  # type: ignore
     AsyncCogniteClient.assets = AssetsAPI  # type: ignore
@@ -442,6 +447,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.postgres_gateway = PostgresGatewaysAPI  # type: ignore
     AsyncCogniteClient.postgres_gateway.users = UsersAPI  # type: ignore
     AsyncCogniteClient.postgres_gateway.tables = TablesAPI  # type: ignore
+    AsyncCogniteClient.projects = ProjectsAPI  # type: ignore
     AsyncCogniteClient.transformations = TransformationsAPI  # type: ignore
     AsyncCogniteClient.transformations.schedules = TransformationSchedulesAPI  # type: ignore
     AsyncCogniteClient.transformations.notifications = TransformationNotificationsAPI  # type: ignore

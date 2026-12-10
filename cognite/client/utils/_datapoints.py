@@ -24,9 +24,11 @@ from cognite.client._proto.data_points_pb2 import (
     NumericDatapoint,
     StateAggregate,
     StateDatapoint,
+    StringAggregateDatapoint,
     StringDatapoint,
 )
 from cognite.client.data_classes.data_modeling import NodeId
+from cognite.client.data_classes.datapoint_aggregates import _ObjectAggregateCamel
 from cognite.client.data_classes.datapoints import (
     DatapointsQuery,
     MaxDatapoint,
@@ -61,6 +63,10 @@ RawDatapointValue = float | str | tuple[int, str | None]
 DatapointsId = int | DatapointsQuery | Sequence[int | DatapointsQuery]
 DatapointsExternalId = str | DatapointsQuery | SequenceNotStr[str | DatapointsQuery]
 DatapointsInstanceId = NodeId | DatapointsQuery | Sequence[NodeId | DatapointsQuery]
+ObjectAggUnpackFn: TypeAlias = Callable[
+    [AggregateDatapoint],
+    MaxOrMinDatapoint | list[StateCount] | list[StateTransition] | list[StateDuration] | str | None,
+]
 
 _PROTO_TYPE_TO_STR: dict[TimeSeriesType, Literal["numeric", "string", "state", "unspecified"]] = {
     TIMESERIES_TYPE_UNSPECIFIED: "unspecified",  # 0
@@ -256,14 +262,33 @@ class DpsUnpackFns:
             # An aggregate is missing, fallback to slower `getattr`:
             return np.array([tuple(getattr(dp, agg, math.nan) for agg in aggregates) for dp in dps], dtype=np.float64)
 
+    # For string time series, these aggregates are optional strings. Field presence lets us tell an empty string
+    # apart from a missing value (e.g. an interval before the first datapoint), which is returned as None:
+    @staticmethod
+    def interpolation(dp: StringAggregateDatapoint) -> str | None:
+        return dp.interpolation if dp.HasField("interpolation") else None
+
+    @staticmethod
+    def step_interpolation(dp: StringAggregateDatapoint) -> str | None:
+        return dp.stepInterpolation if dp.HasField("stepInterpolation") else None
+
     @classmethod
     def extract_fn_for_object_agg(
         cls,
-        aggregate: Literal["minDatapoint", "maxDatapoint", "stateCount", "stateTransitions", "stateDuration"],
+        aggregate: _ObjectAggregateCamel,
         include_status: bool,
-    ) -> Callable[
-        [AggregateDatapoint], MaxOrMinDatapoint | list[StateCount] | list[StateTransition] | list[StateDuration]
-    ]:
+    ) -> ObjectAggUnpackFn:
+        status_independent: dict[str, ObjectAggUnpackFn] = {
+            # These two only ever receive StringAggregateDatapoint (string time series), not AggregateDatapoint:
+            "interpolation": cls.interpolation,  # type: ignore [dict-item]
+            "stepInterpolation": cls.step_interpolation,  # type: ignore [dict-item]
+            "stateCount": cls.state_counts,
+            "stateTransitions": cls.state_transitions,
+            "stateDuration": cls.state_durations,
+        }
+        if fn := status_independent.get(aggregate):
+            return fn
+
         match aggregate, include_status:
             case "minDatapoint", False:
                 return cls.min_datapoint
@@ -273,12 +298,6 @@ class DpsUnpackFns:
                 return cls.min_datapoint_with_status
             case "maxDatapoint", True:
                 return cls.max_datapoint_with_status
-            case "stateCount", _:
-                return cls.state_counts
-            case "stateTransitions", _:
-                return cls.state_transitions
-            case "stateDuration", _:
-                return cls.state_durations
             case _:
                 raise ValueError(f"Unsupported {aggregate=} and/or {include_status=}")
 

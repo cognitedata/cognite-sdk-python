@@ -3,9 +3,7 @@ from __future__ import annotations
 from abc import ABC
 from dataclasses import dataclass
 from functools import cache
-from typing import Any, ClassVar, Literal, NoReturn, cast, get_args, get_type_hints
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NoReturn, Self, cast, get_args, get_type_hints
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList
 from cognite.client.data_classes.data_modeling.ids import ContainerId

@@ -5,10 +5,8 @@ from abc import ABC, abstractmethod
 from collections import UserList
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, TypeAlias, cast, final
+from typing import Any, ClassVar, Literal, Self, TypeAlias, cast, final
 from zoneinfo import ZoneInfo
-
-from typing_extensions import Self
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -30,11 +28,12 @@ from cognite.client.utils._text import convert_all_keys_to_camel_case, to_snake_
 
 TaskStatus: TypeAlias = Literal[
     "in_progress",
-    "cancelled",
+    "canceled",
     "failed",
     "failed_with_terminal_error",
     "completed",
     "completed_with_errors",
+    "scheduled",
     "timed_out",
     "skipped",
 ]

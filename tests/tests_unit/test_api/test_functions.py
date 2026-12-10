@@ -1133,6 +1133,14 @@ class TestFunctionSchedulesAPI:
         res = cognite_client.functions.schedules.delete(id=8012683333564363)
         assert res is None
 
+    def test_delete_multiple_schedules(
+        self, mock_function_schedules_delete_response: HTTPXMock, cognite_client: CogniteClient
+    ) -> None:
+        res = cognite_client.functions.schedules.delete(id=[1, 2, 3])
+        assert res is None
+        body = jsgz_load(mock_function_schedules_delete_response.get_requests()[-1].content)
+        assert body == {"items": [{"id": 1}, {"id": 2}, {"id": 3}]}
+
     def test_schedule_get_data__function_has_data(
         self, mock_schedule_get_data_response: HTTPXMock, cognite_client: CogniteClient
     ) -> None:

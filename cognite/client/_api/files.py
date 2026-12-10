@@ -8,10 +8,10 @@ import warnings
 from collections import defaultdict
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
-from typing import Any, BinaryIO, Literal, overload
+from typing import Any, BinaryIO, Literal, assert_never, overload
 from urllib.parse import urlparse
 
-from typing_extensions import assert_never, deprecated
+from typing_extensions import deprecated
 
 from cognite.client._api_client import APIClient
 from cognite.client._constants import (
@@ -716,11 +716,7 @@ class FilesAPI(APIClient):
     ) -> FileMetadata:
         file_size = self._get_file_size(path)
         part_size, num_parts = self.calculate_part_size_and_count(file_size)
-        session = await self.multipart_upload_session(
-            parts=num_parts,
-            overwrite=overwrite,
-            **file_metadata.dump(camel_case=False),
-        )
+        session = await self._init_multipart_upload_session(file_metadata, num_parts, overwrite)
         await self._run_multipart_upload(session, path, part_size, file_size, num_parts)
         return session.file_metadata
 
@@ -1042,6 +1038,11 @@ class FilesAPI(APIClient):
             source_modified_time=source_modified_time,
             security_categories=security_categories,
         )
+        return await self._init_multipart_upload_session(file_metadata, parts, overwrite)
+
+    async def _init_multipart_upload_session(
+        self, file_metadata: FileMetadataWrite, parts: int, overwrite: bool
+    ) -> FileMultipartUploadSession:
         try:
             res = await self._post(
                 url_path=self._RESOURCE_PATH + "/initmultipartupload",
@@ -1051,7 +1052,7 @@ class FilesAPI(APIClient):
             )
         except CogniteAPIError as e:
             if e.code == 403 and "insufficient access rights" in e.message:
-                dsid_notice = " Try to provide a data_set_id." if data_set_id is None else ""
+                dsid_notice = " Try to provide a data_set_id." if file_metadata.data_set_id is None else ""
                 msg = f"Could not create a file due to insufficient access rights.{dsid_notice}"
                 raise CogniteAuthorizationError(
                     message=msg,
@@ -1420,7 +1421,12 @@ class FilesAPI(APIClient):
         ids = [id["id"] for id in all_ids if "id" in id]
         external_ids = [id["externalId"] for id in all_ids if "externalId" in id]
         instance_ids = [id["instanceId"] for id in all_ids if "instanceId" in id]
-        resource_lst = await self.retrieve_multiple(ids=ids, external_ids=external_ids, instance_ids=instance_ids)
+        resource_lst = await self._retrieve_multiple(
+            list_cls=FileMetadataList,
+            resource_cls=FileMetadata,
+            identifiers=IdentifierSequence.load(ids=ids, external_ids=external_ids, instance_ids=instance_ids),
+            ignore_unknown_ids=False,
+        )
         return resource_lst._id_to_item
 
     async def _download_files_to_directory(

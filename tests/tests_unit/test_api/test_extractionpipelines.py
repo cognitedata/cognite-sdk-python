@@ -67,8 +67,12 @@ def mock_config_list_response(
         ]
     }
     url_pattern = re.compile(re.escape(get_url(async_client.extraction_pipelines)) + r"/extpipes/config/revisions")
-
-    httpx2_mock.add_response(method="GET", url=url_pattern, status_code=200, json=response_body, is_optional=True)
+    # Split over two pages to verify that all revisions are fetched:
+    first_page = {"items": response_body["items"][:2], "nextCursor": "next"}
+    httpx2_mock.add_response(method="GET", url=url_pattern, json=first_page, is_optional=True)
+    httpx2_mock.add_response(
+        method="GET", url=url_pattern, json={"items": response_body["items"][2:]}, is_optional=True
+    )
     return response_body
 
 

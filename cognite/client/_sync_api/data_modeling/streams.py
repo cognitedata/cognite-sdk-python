@@ -107,7 +107,8 @@ class SyncStreamsAPI(SyncAPIClient):
         Args:
             external_id (str): External ID of the stream to retrieve.
             include_statistics (bool | None): When ``True``, usage statistics will be returned together
-                with stream settings. Computing statistics can be expensive.
+                with stream settings, i.e. the ``consumed`` values of the stream limits, including the number
+                of unique properties with data. Computing statistics can be expensive.
 
         Returns:
             Stream | None: The stream metadata (and optionally statistics), or ``None`` if not found.

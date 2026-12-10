@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, ClassVar, Literal, NoReturn, TypeAlias
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NoReturn, Self, TypeAlias
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -406,16 +404,14 @@ class SnowflakeExternalDataSourceWrite(ExternalDataSourceWrite):
 
         Construct a Snowflake source for creation, with credentials expiring in 90 days:
 
-            >>> from datetime import datetime, timedelta, timezone
+            >>> import time
             >>> from cognite.client.data_classes.transformations.externaldata import (
             ...     SnowflakeCredentialsWrite,
             ...     SnowflakeExternalDataSourceWrite,
             ...     SnowflakeLocationDescription,
             ...     SnowflakeSettingsWrite,
             ... )
-            >>> expiry_time = int(
-            ...     (datetime.now(timezone.utc) + timedelta(days=90)).timestamp() * 1000
-            ... )
+            >>> from cognite.client.utils._time import timestamp_to_ms
             >>> source = SnowflakeExternalDataSourceWrite(
             ...     external_id="snowflake-analytics-prod",
             ...     name="Production warehouse",
@@ -430,7 +426,7 @@ class SnowflakeExternalDataSourceWrite(ExternalDataSourceWrite):
             ...             warehouse_name="COMPUTE_WH"
             ...         ),
             ...     ),
-            ...     expiry_time=expiry_time,
+            ...     expiry_time=timestamp_to_ms("90d-ahead"),
             ... )
     """
 
@@ -726,6 +722,12 @@ class ExternalDataSourceRotatedKeys(CogniteResource):
             public_key=resource["publicKey"],
             expiry_time=resource["expiryTime"],
         )
+
+
+class ExternalDataSourceRotatedKeysList(CogniteResourceList[ExternalDataSourceRotatedKeys], ExternalIDTransformerMixin):
+    """A list of ExternalDataSourceRotatedKeys objects."""
+
+    _RESOURCE = ExternalDataSourceRotatedKeys
 
 
 _EXTERNAL_DATA_SOURCE_WRITE_CLASS_BY_FORMAT: dict[str, type[ExternalDataSourceWrite]] = {

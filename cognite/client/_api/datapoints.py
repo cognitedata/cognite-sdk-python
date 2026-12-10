@@ -50,8 +50,11 @@ from cognite.client.data_classes.datapoint_aggregates import Aggregate
 from cognite.client.utils._auxiliary import (
     find_duplicates,
     is_positive_int,
+    no_op,
     split_into_chunks,
+    unpack_items_in_payload,
 )
+from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._importing import local_import
@@ -87,6 +90,7 @@ class DatapointsAPI(APIClient):
         self._DPS_INSERT_LIMIT = 100_000
         self._RETRIEVE_LATEST_LIMIT = 100
         self._POST_DPS_OBJECTS_LIMIT = 10_000
+        self._DELETE_RANGES_LIMIT = 10_000
 
         self.query_validator = _DpsQueryValidator(dps_limit_raw=self._DPS_LIMIT_RAW, dps_limit_agg=self._DPS_LIMIT_AGG)
         self._insert_states_warning = FeaturePreviewWarning(
@@ -221,7 +225,7 @@ class DatapointsAPI(APIClient):
                 ...         print("Time series with id=123 has no more datapoints!")
 
             A likely use case for iterating datapoints is to clone data from one project to another, while keeping a low memory
-            footprint and without having to write very custom logic involving count aggregates (which won't work for string data)
+            footprint and without having to write very custom logic involving count aggregates
             or do time-domain splitting yourself.
 
             Here's an example of how to do so efficiently, while including bad- and uncertain data (``ignore_bad_datapoints=False``) and
@@ -607,7 +611,7 @@ class DatapointsAPI(APIClient):
             instance_id (NodeId | DatapointsQuery | Sequence[NodeId | DatapointsQuery] | None): Instance id or sequence of instance ids.
             start (int | str | datetime.datetime | None): Inclusive start. Default: 1970-01-01 UTC.
             end (int | str | datetime.datetime | None): Exclusive end. Default: "now"
-            aggregates (Aggregate | str | list[Aggregate | str] | None): Single aggregate or list of aggregates to retrieve. Available options: ``average``, ``continuous_variance``, ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``discrete_variance``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation``, ``max``, ``max_datapoint``, ``min``, ``min_datapoint``, ``step_interpolation``, ``sum`` and ``total_variation``. For state time series, there's also ``state_count``, ``state_transitions`` and ``state_duration``. Default: None (raw datapoints returned)
+            aggregates (Aggregate | str | list[Aggregate | str] | None): Single aggregate or list of aggregates to retrieve. Available options: ``average``, ``continuous_variance``, ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``discrete_variance``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation``, ``max``, ``max_datapoint``, ``min``, ``min_datapoint``, ``step_interpolation``, ``sum`` and ``total_variation``. For state time series, there's also ``state_count``, ``state_transitions`` and ``state_duration``. For string time series, only ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation`` and ``step_interpolation`` are available, where the latter two return strings. Default: None (raw datapoints returned)
             granularity (str | None): The granularity to fetch aggregates at. Can be given as an abbreviation or spelled out for clarity: ``s/second(s)``, ``m/minute(s)``, ``h/hour(s)``, ``d/day(s)``, ``w/week(s)``, ``mo/month(s)``, ``q/quarter(s)``, or ``y/year(s)``. Examples: ``30s``, ``5m``, ``1day``, ``2weeks``. Default: None.
             timezone (str | datetime.timezone | ZoneInfo | None): For raw datapoints, which timezone to use when displaying (will not affect what is retrieved). For aggregates, which timezone to align to for granularity 'hour' and longer. Align to the start of the hour, day or month. For timezones of type Region/Location, like 'Europe/Oslo', pass a string or ``ZoneInfo`` instance. The aggregate duration will then vary, typically due to daylight saving time. You can also use a fixed offset from UTC by passing a string like '+04:00', 'UTC-7' or 'UTC-02:30' or an instance of ``datetime.timezone``. Note: Historical timezones with second offset are not supported, and timezones with minute offsets (e.g. UTC+05:30 or Asia/Kolkata) may take longer to execute.
             target_unit (str | None): The unit_external_id of the datapoints returned. If the time series does not have a unit_external_id that can be converted to the target_unit, an error will be returned. Cannot be used with target_unit_system.
@@ -700,11 +704,10 @@ class DatapointsAPI(APIClient):
             on the returned ``DatapointsList`` object, then specify if you want `id` or `external_id`. Note: If you fetch a time series
             by using `id`, you can still access it with its `external_id` (and the opposite way around), if you know it:
 
-                >>> from datetime import datetime, timezone
-                >>> utc = timezone.utc
+                >>> from datetime import UTC, datetime
                 >>> dps_lst = client.time_series.data.retrieve(
-                ...     start=datetime(1907, 10, 14, tzinfo=utc),
-                ...     end=datetime(1907, 11, 6, tzinfo=utc),
+                ...     start=datetime(1907, 10, 14, tzinfo=UTC),
+                ...     end=datetime(1907, 11, 6, tzinfo=UTC),
                 ...     id=[42, 43, 44, ..., 499, 500],
                 ... )
                 >>> ts_350 = dps_lst.get(id=350)  # ``Datapoints`` object
@@ -737,7 +740,7 @@ class DatapointsAPI(APIClient):
 
                 >>> import itertools
                 >>> month_starts = [
-                ...     datetime(year, month, 1, tzinfo=utc)
+                ...     datetime(year, month, 1, tzinfo=UTC)
                 ...     for year, month in itertools.product(range(2000, 2011), range(1, 13))
                 ... ]
                 >>> dps_lst = client.time_series.data.retrieve(
@@ -993,7 +996,7 @@ class DatapointsAPI(APIClient):
             instance_id (NodeId | DatapointsQuery | Sequence[NodeId | DatapointsQuery] | None): Instance id or sequence of instance ids.
             start (int | str | datetime.datetime | None): Inclusive start. Default: 1970-01-01 UTC.
             end (int | str | datetime.datetime | None): Exclusive end. Default: "now"
-            aggregates (Aggregate | str | list[Aggregate | str] | None): Single aggregate or list of aggregates to retrieve. Available options: ``average``, ``continuous_variance``, ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``discrete_variance``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation``, ``max``, ``max_datapoint``, ``min``, ``min_datapoint``, ``step_interpolation``, ``sum`` and ``total_variation``. For state time series, there's also ``state_count``, ``state_transitions`` and ``state_duration``. Default: None (raw datapoints returned)
+            aggregates (Aggregate | str | list[Aggregate | str] | None): Single aggregate or list of aggregates to retrieve. Available options: ``average``, ``continuous_variance``, ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``discrete_variance``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation``, ``max``, ``max_datapoint``, ``min``, ``min_datapoint``, ``step_interpolation``, ``sum`` and ``total_variation``. For state time series, there's also ``state_count``, ``state_transitions`` and ``state_duration``. For string time series, only ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation`` and ``step_interpolation`` are available, where the latter two return strings. Default: None (raw datapoints returned)
             granularity (str | None): The granularity to fetch aggregates at. Can be given as an abbreviation or spelled out for clarity: ``s/second(s)``, ``m/minute(s)``, ``h/hour(s)``, ``d/day(s)``, ``w/week(s)``, ``mo/month(s)``, ``q/quarter(s)``, or ``y/year(s)``. Examples: ``30s``, ``5m``, ``1day``, ``2weeks``. Default: None.
             timezone (str | datetime.timezone | ZoneInfo | None): For raw datapoints, which timezone to use when displaying (will not affect what is retrieved). For aggregates, which timezone to align to for granularity 'hour' and longer. Align to the start of the hour, day or month. For timezones of type Region/Location, like 'Europe/Oslo', pass a string or ``ZoneInfo`` instance. The aggregate duration will then vary, typically due to daylight saving time. You can also use a fixed offset from UTC by passing a string like '+04:00', 'UTC-7' or 'UTC-02:30' or an instance of ``datetime.timezone``. Note: Historical timezones with second offset are not supported, and timezones with minute offsets (e.g. UTC+05:30 or Asia/Kolkata) may take longer to execute.
             target_unit (str | None): The unit_external_id of the datapoints returned. If the time series does not have a unit_external_id that can be converted to the target_unit, an error will be returned. Cannot be used with target_unit_system.
@@ -1023,12 +1026,12 @@ class DatapointsAPI(APIClient):
 
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes.data_modeling import NodeId
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> dps = client.time_series.data.retrieve_arrays(
                 ...     instance_id=NodeId("my-space", "my-ts-xid"),
-                ...     start=datetime(2020, 1, 1, tzinfo=timezone.utc),
+                ...     start=datetime(2020, 1, 1, tzinfo=UTC),
                 ...     aggregates=["min", "max"],
                 ...     granularity="7d",
                 ... )
@@ -1135,7 +1138,7 @@ class DatapointsAPI(APIClient):
             instance_id (NodeId | DatapointsQuery | Sequence[NodeId | DatapointsQuery] | None): Instance id, DatapointsQuery or (mixed) sequence of these. See examples.
             start (int | str | datetime.datetime | None): Inclusive start. Default: 1970-01-01 UTC.
             end (int | str | datetime.datetime | None): Exclusive end. Default: "now"
-            aggregates (Aggregate | str | list[Aggregate | str] | None): Single aggregate or list of aggregates to retrieve. Available options: ``average``, ``continuous_variance``, ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``discrete_variance``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation``, ``max``, ``max_datapoint``, ``min``, ``min_datapoint``, ``step_interpolation``, ``sum`` and ``total_variation``. For state time series, there's also ``state_count``, ``state_transitions`` and ``state_duration``. Default: None (raw datapoints returned)
+            aggregates (Aggregate | str | list[Aggregate | str] | None): Single aggregate or list of aggregates to retrieve. Available options: ``average``, ``continuous_variance``, ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``discrete_variance``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation``, ``max``, ``max_datapoint``, ``min``, ``min_datapoint``, ``step_interpolation``, ``sum`` and ``total_variation``. For state time series, there's also ``state_count``, ``state_transitions`` and ``state_duration``. For string time series, only ``count``, ``count_bad``, ``count_good``, ``count_uncertain``, ``duration_bad``, ``duration_good``, ``duration_uncertain``, ``interpolation`` and ``step_interpolation`` are available, where the latter two return strings. Default: None (raw datapoints returned)
             granularity (str | None): The granularity to fetch aggregates at. Can be given as an abbreviation or spelled out for clarity: ``s/second(s)``, ``m/minute(s)``, ``h/hour(s)``, ``d/day(s)``, ``w/week(s)``, ``mo/month(s)``, ``q/quarter(s)``, or ``y/year(s)``. Examples: ``30s``, ``5m``, ``1day``, ``2weeks``. Default: None.
             timezone (str | datetime.timezone | ZoneInfo | None): For raw datapoints, which timezone to use when displaying (will not affect what is retrieved). For aggregates, which timezone to align to for granularity 'hour' and longer. Align to the start of the hour, -day or -month. For timezones of type Region/Location, like 'Europe/Oslo', pass a string or ``ZoneInfo`` instance. The aggregate duration will then vary, typically due to daylight saving time. You can also use a fixed offset from UTC by passing a string like '+04:00', 'UTC-7' or 'UTC-02:30' or an instance of ``datetime.timezone``. Note: Historical timezones with second offset are not supported, and timezones with minute offsets (e.g. UTC+05:30 or Asia/Kolkata) may take longer to execute.
             target_unit (str | None): The unit_external_id of the datapoints returned. If the time series does not have a unit_external_id that can be converted to the target_unit, an error will be returned. Cannot be used with target_unit_system.
@@ -1185,7 +1188,7 @@ class DatapointsAPI(APIClient):
             Get the pandas dataframe with a uniform index (fixed spacing between points) of 1 day, for two time series with
             individually specified aggregates, from 1990 through 2020:
 
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> from cognite.client.data_classes import DatapointsQuery
                 >>> df = client.time_series.data.retrieve_dataframe(
                 ...     external_id=[
@@ -1195,8 +1198,8 @@ class DatapointsAPI(APIClient):
                 ...         ),
                 ...     ],
                 ...     granularity="1d",
-                ...     start=datetime(1990, 1, 1, tzinfo=timezone.utc),
-                ...     end=datetime(2020, 12, 31, tzinfo=timezone.utc),
+                ...     start=datetime(1990, 1, 1, tzinfo=UTC),
+                ...     end=datetime(2020, 12, 31, tzinfo=UTC),
                 ...     uniform_index=True,
                 ... )
 
@@ -1576,11 +1579,11 @@ class DatapointsAPI(APIClient):
             for individual customisation of 'target_unit', 'target_unit_system', 'include_status', 'ignore_bad_datapoints'
             and 'treat_uncertain_as_bad'.
 
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> id_queries = [
                 ...     123,
                 ...     LatestDatapointQuery(id=456, before="1w-ago"),
-                ...     LatestDatapointQuery(id=789, before=datetime(2018, 1, 1, tzinfo=timezone.utc)),
+                ...     LatestDatapointQuery(id=789, before=datetime(2018, 1, 1, tzinfo=UTC)),
                 ...     LatestDatapointQuery(id=987, target_unit="temperature:deg_f"),
                 ... ]
                 >>> ext_id_queries = [
@@ -1672,14 +1675,14 @@ class DatapointsAPI(APIClient):
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes import StatusCode
                 >>> from cognite.client.data_classes.data_modeling import NodeId
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> datapoints = [
-                ...     (datetime(2018, 1, 1, tzinfo=timezone.utc), 1000),
-                ...     (datetime(2018, 1, 2, tzinfo=timezone.utc), 2000, StatusCode.Good),
-                ...     (datetime(2018, 1, 3, tzinfo=timezone.utc), 3000, StatusCode.Uncertain),
-                ...     (datetime(2018, 1, 4, tzinfo=timezone.utc), None, StatusCode.Bad),
+                ...     (datetime(2018, 1, 1, tzinfo=UTC), 1000),
+                ...     (datetime(2018, 1, 2, tzinfo=UTC), 2000, StatusCode.Good),
+                ...     (datetime(2018, 1, 3, tzinfo=UTC), 3000, StatusCode.Uncertain),
+                ...     (datetime(2018, 1, 4, tzinfo=UTC), None, StatusCode.Bad),
                 ... ]
                 >>> client.time_series.data.insert(
                 ...     datapoints, instance_id=NodeId("my-space", "my-ts-xid")
@@ -1774,29 +1777,29 @@ class DatapointsAPI(APIClient):
                 >>> from cognite.client import CogniteClient
                 >>> from cognite.client.data_classes.data_modeling import NodeId
                 >>> from cognite.client.data_classes import StatusCode
-                >>> from datetime import datetime, timezone
+                >>> from datetime import UTC, datetime
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> to_insert = [
                 ...     {
                 ...         "id": 1,
                 ...         "datapoints": [
-                ...             (datetime(2018, 1, 1, tzinfo=timezone.utc), 1000),
-                ...             (datetime(2018, 1, 2, tzinfo=timezone.utc), 2000, StatusCode.Good),
+                ...             (datetime(2018, 1, 1, tzinfo=UTC), 1000),
+                ...             (datetime(2018, 1, 2, tzinfo=UTC), 2000, StatusCode.Good),
                 ...         ],
                 ...     },
                 ...     {
                 ...         "external_id": "foo",
                 ...         "datapoints": [
-                ...             (datetime(2018, 1, 3, tzinfo=timezone.utc), 3000),
-                ...             (datetime(2018, 1, 4, tzinfo=timezone.utc), 4000, StatusCode.Uncertain),
+                ...             (datetime(2018, 1, 3, tzinfo=UTC), 3000),
+                ...             (datetime(2018, 1, 4, tzinfo=UTC), 4000, StatusCode.Uncertain),
                 ...         ],
                 ...     },
                 ...     {
                 ...         "instance_id": NodeId("my-space", "my-ts-xid"),
                 ...         "datapoints": [
-                ...             (datetime(2018, 1, 5, tzinfo=timezone.utc), 5000),
-                ...             (datetime(2018, 1, 6, tzinfo=timezone.utc), None, StatusCode.Bad),
+                ...             (datetime(2018, 1, 5, tzinfo=UTC), 5000),
+                ...             (datetime(2018, 1, 6, tzinfo=UTC), None, StatusCode.Bad),
                 ...         ],
                 ...     },
                 ... ]
@@ -2054,18 +2057,32 @@ class DatapointsAPI(APIClient):
         await self._delete_datapoints_ranges(valid_ranges)
 
     async def _delete_datapoints_ranges(self, delete_range_objects: list[dict]) -> None:
-        await self._post(
-            url_path=self._RESOURCE_PATH + "/delete",
-            json={"items": delete_range_objects},
-            semaphore=self._get_semaphore("delete"),
+        tasks = [
+            AsyncSDKTask(
+                self._post,
+                url_path=self._RESOURCE_PATH + "/delete",
+                json={"items": chunk},
+                semaphore=self._get_semaphore("delete"),
+            )
+            for chunk in split_into_chunks(delete_range_objects, self._DELETE_RANGES_LIMIT)
+        ]
+        summary = await execute_async_tasks(tasks)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=unpack_items_in_payload,
+            task_list_element_unwrap_fn=no_op,
         )
 
     async def insert_dataframe(self, df: pd.DataFrame, dropna: bool = True) -> None:
         """Insert a dataframe containing datapoints to one or more time series.
 
-        The index of the dataframe must contain the timestamps (pd.DatetimeIndex). The column identifiers
+        The index of the dataframe must contain the timestamps (pd.DatetimeIndex), and should be timezone-aware. The column identifiers
         must contain the IDs (``int``), external IDs (``str``) or instance IDs (``NodeId`` or 2-tuple (space, ext. ID))
         of the already existing time series to which the datapoints from that particular column will be written.
+
+        .. deprecated:: 8.28.0
+            A naive index is currently interpreted as UTC, but this is deprecated: in the next major version, a
+            timezone-naive index will raise an error. To future-proof your code, use ``df.tz_localize('UTC')``
+            (assuming the timestamps are in UTC).
 
         Note:
             The column identifiers must be unique.
@@ -2095,13 +2112,21 @@ class DatapointsAPI(APIClient):
                 ...         "foo": np.random.normal(0, 1, 100),
                 ...         node_id: np.random.normal(0, 1, 100),
                 ...     },
-                ...     index=pd.date_range(start="2018-01-01", periods=100, freq="1d"),
+                ...     index=pd.date_range(start="2018-01-01", periods=100, freq="1d", tz="UTC"),
                 ... )
                 >>> client.time_series.data.insert_dataframe(df)
         """
         np, pd = local_import("numpy", "pandas")
         if not isinstance(df.index, pd.DatetimeIndex):
             raise ValueError(f"DataFrame index must be `pd.DatetimeIndex`, got: {type(df.index)}")
+        if df.index.tz is None:
+            warnings.warn(
+                "Inserting a DataFrame with a timezone-naive index is deprecated: it is currently interpreted as UTC, "
+                "but in the next major version a timezone-aware index will be required. Make the index timezone-aware, "
+                "e.g. with `df.tz_localize('UTC')`.",
+                FutureWarning,
+                stacklevel=2,
+            )
         if df.columns.has_duplicates:
             raise ValueError(f"DataFrame columns must be unique. Duplicated cols: {find_duplicates(df.columns)}.")
         if np.isinf(df.select_dtypes(include="number")).any(axis=None):
@@ -2113,7 +2138,7 @@ class DatapointsAPI(APIClient):
         idx = df.index.to_numpy("datetime64[ms]").astype(np.int64)
         for column_id, col in df.items():
             mask = col.notna()
-            datapoints = list(map(_InsertDatapoint, idx[mask], col[mask]))
+            datapoints = list(map(_InsertDatapoint, idx[mask].tolist(), col[mask]))
             if not datapoints:
                 continue
 

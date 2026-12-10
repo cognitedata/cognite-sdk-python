@@ -10,13 +10,12 @@ import unittest
 from collections import namedtuple
 from collections.abc import Callable, Iterator
 from contextlib import nullcontext as does_not_raise
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, Self
 from unittest import mock
 
 import pytest
 from httpx2 import Request, Response
 from pytest_httpx2 import HTTPXMock
-from typing_extensions import Self
 
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client._api_client import APIClient
@@ -1964,6 +1963,9 @@ class TestRetryableEndpoints:
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/ai/tools/documents/summarize", True),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/ai/tools/documents/ask", True),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/ai/tools/documents/task", False),
+                # "ai/timeseries/(forecast|impute)": stateless model calls, safe to retry
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/ai/timeseries/forecast", True),
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/ai/timeseries/impute", True),
                 # Limits API
                 ("GET", "https://api.cognitedata.com/api/v1/projects/bla/limits/values", True),
                 ("GET", "https://api.cognitedata.com/api/v1/projects/bla/limits/values/streams.streams", True),

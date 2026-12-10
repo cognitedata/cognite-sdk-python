@@ -3,7 +3,7 @@ from __future__ import annotations
 import numbers
 import re
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from typing import ParamSpec, TypeVar, cast, overload
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -67,7 +67,7 @@ def parse_str_timezone_offset(tz: str) -> timezone:
     if match := re.match(r"^(UTC?|GMT)?", tz):
         tz = tz.replace(prefix := match.group(), "")
     if prefix and not tz:
-        return timezone.utc
+        return UTC
     elif re.match(r"^(-|\+)\d\d?$", tz) and abs(hours_offset := int(tz)) <= 18:
         return timezone(timedelta(hours=hours_offset))
     return cast(timezone, datetime.strptime(tz, "%z").tzinfo)
@@ -113,6 +113,7 @@ def datetime_to_ms(dt: datetime) -> int:
         return int(1000 * dt.timestamp())
     except OSError as e:
         # OSError is raised if dt.timestamp() is called before 1970-01-01 on Windows for naive datetime.
+        # Note: This is no longer the case on Python 3.15+, where timestamp() doesn't depend on the platform mktime().
         raise ValueError(
             "Failed to convert datetime to epoch. This likely because you are using a naive datetime. "
             "Try using a timezone aware datetime instead."
@@ -135,7 +136,7 @@ def ms_to_datetime(ms: int | float) -> datetime:
         raise ValueError(f"Input {ms=} does not satisfy: {MIN_TIMESTAMP_MS} <= ms <= {MAX_TIMESTAMP_MS}")
 
     # Note: We don't use fromtimestamp because it typically fails for negative values on Windows
-    return datetime(1970, 1, 1, tzinfo=timezone.utc) + timedelta(milliseconds=ms)
+    return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=ms)
 
 
 def datetime_to_ms_iso_timestamp(dt: datetime) -> str:
@@ -166,12 +167,9 @@ def convert_data_modeling_timestamp(timestamp: str) -> datetime:
     Returns:
         datetime: A datetime object.
     """
-    try:
-        return datetime.fromisoformat(timestamp)
-    except ValueError:
-        # Typically hits if the timestamp has truncated milliseconds,
-        # For example, "2021-01-01T00:00:00.17+00:00".
-        return datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%S.%f%z")
+    # Since Python 3.11, fromisoformat handles any number of fractional second digits (e.g. "...00.17+00:00")
+    # and the "Z" suffix:
+    return datetime.fromisoformat(timestamp)
 
 
 def split_granularity_into_quantity_and_normalized_unit(granularity: str) -> tuple[int, str]:

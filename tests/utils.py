@@ -14,7 +14,7 @@ import string
 import typing
 from collections.abc import Mapping
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from types import UnionType
 from typing import Any, Literal, TypeVar, get_args, get_origin, get_type_hints
@@ -49,6 +49,7 @@ from cognite.client.data_classes.data_modeling.query import (
     Select,
     SelectSync,
 )
+from cognite.client.data_classes.data_modeling.records import TimeRange
 from cognite.client.data_classes.data_modeling.views import View
 from cognite.client.data_classes.datapoint_aggregates import (
     ALL_SORTED_DP_AGGS,
@@ -378,14 +379,10 @@ class FakeCogniteResourceGenerator:
             resource_cls = self._random.choice(subclasses)
 
         signature = inspect.signature(resource_cls.__init__)
-        try:
-            type_hint_by_name: Mapping[str, Any] = get_type_hints(resource_cls.__init__, localns=self._type_checking)  # type: ignore[arg-type]
-        except TypeError:
-            # Python 3.10 Type hints cannot be evaluated with get_type_hints,
-            # ref https://stackoverflow.com/questions/66006087/how-to-use-typing-get-type-hints-with-pep585-in-python3-8
-            resource_module_vars = vars(importlib.import_module(resource_cls.__module__))
-            resource_module_vars.update(self._type_checking())
-            type_hint_by_name = self._get_type_hints_3_10(resource_module_vars, signature, vars(resource_cls))
+        # Class namespace is included so that nested classes (e.g. Capability.Action) can be resolved:
+        type_hint_by_name: Mapping[str, Any] = get_type_hints(
+            resource_cls.__init__, localns={**self._type_checking(), **vars(resource_cls)}
+        )
 
         keyword_arguments: dict[str, Any] = {}
         positional_arguments: list[Any] = []
@@ -429,6 +426,10 @@ class FakeCogniteResourceGenerator:
             key = self._random_string(15)
             keyword_arguments["with_"] = {key: self.create_instance(NodeResultSetExpressionSync)}
             keyword_arguments["select"] = {key: self.create_instance(SelectSync)}
+        elif resource_cls is TimeRange:
+            # A TimeRange takes at most one lower ('gte' or 'gt') and one upper ('lte' or 'lt') bound
+            keyword_arguments.pop("gt", None)
+            keyword_arguments.pop("lt", None)
         elif resource_cls is Relationship and not skip_defaulted_args:
             # Relationship must set the source and target type consistently with the source and target
             keyword_arguments["source_type"] = type(keyword_arguments["source"]).__name__
@@ -447,6 +448,12 @@ class FakeCogniteResourceGenerator:
                 # This DatapointsArray will be a [value, status_code, status_symbol]:
                 for aggregate in ALL_SORTED_DP_AGGS:
                     keyword_arguments.pop(aggregate, None)
+                if "value" in keyword_arguments:
+                    # The values of a string time series must be strings (numeric-looking is on purpose, as
+                    # these must not be converted to floats when loading):
+                    import numpy as np
+
+                    keyword_arguments["value"] = np.array(list(map(str, keyword_arguments["value"])), dtype=np.object_)
             else:
                 for raw in ["value", "status_code", "status_symbol", "min_datapoint", "max_datapoint"]:
                     keyword_arguments.pop(raw, None)
@@ -497,7 +504,7 @@ class FakeCogniteResourceGenerator:
         elif resource_cls is datetime:
             random_timestamp = self._random.randint(0, 1924905599)  # [1970, 2030]
             positional_arguments = list(datetime.fromtimestamp(random_timestamp).timetuple()[:6])
-            keyword_arguments["tzinfo"] = timezone.utc
+            keyword_arguments["tzinfo"] = UTC
         elif resource_cls is RestConfig and isinstance(keyword_arguments.get("incremental_load"), NextUrlLoad):
             # RestConfig requires incremental_load to not be a NextUrlLoad object
             keyword_arguments["incremental_load"] = BodyLoad(
@@ -665,7 +672,7 @@ class FakeCogniteResourceGenerator:
         return "".join(self._random.choices(sample_from, k=k))
 
     @classmethod
-    def _type_checking(cls) -> dict[str, type]:
+    def _type_checking(cls) -> dict[str, Any]:
         """
         When calling the get_type_hints function, it imports the module with the function TYPE_CHECKING is set to False.
 
@@ -689,30 +696,6 @@ class FakeCogniteResourceGenerator:
             "NumpyFloat64Array": npt.NDArray[np.float64],
             "NumpyObjArray": npt.NDArray[np.object_],
         }
-
-    @classmethod
-    def _get_type_hints_3_10(
-        cls, resource_module_vars: dict[str, Any], signature310: inspect.Signature, local_vars: Mapping[str, Any]
-    ) -> dict[str, Any]:
-        return {
-            name: cls._create_type_hint_3_10(parameter.annotation, resource_module_vars, local_vars)
-            for name, parameter in signature310.parameters.items()
-            if name != "self"
-        }
-
-    @classmethod
-    def _create_type_hint_3_10(
-        cls, annotation: str, resource_module_vars: dict[str, Any], local_vars: Mapping[str, Any]
-    ) -> Any:
-        if annotation.endswith(" | None"):
-            annotation = annotation[:-7]
-        annotation = annotation.replace("SequenceNotStr", "Sequence")
-        try:
-            return eval(annotation, resource_module_vars, local_vars)
-        except TypeError:
-            # Python 3.10 Type Hint
-            if annotation.startswith("Sequence[") and annotation.endswith("]"):
-                return typing.Sequence[cls._create_type_hint_3_10(annotation[9:-1], resource_module_vars, local_vars)]  # type: ignore[misc]
 
 
 def get_or_raise(obj: T | None) -> T:
