@@ -123,10 +123,6 @@ class WorkflowExecutionAPI(APIClient):
 
                 >>> res = client.workflows.executions.run("foo", "1", input={"a": 1, "b": 2})
 
-            Reprocess unchanged completed items on a data-aware manual run:
-
-                >>> res = client.workflows.executions.run("foo", "1", force_rerun=True)
-
             Trigger a workflow execution using a specific set of client credentials (i.e. not your current credentials):
 
                 >>> import os
