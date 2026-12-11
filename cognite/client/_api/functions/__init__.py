@@ -553,7 +553,7 @@ class FunctionsAPI(APIClient):
         return function_call
 
     async def _post_call_with_fresh_nonce(
-        self, url: str, data: dict[str, object], semaphore: asyncio.BoundedSemaphore
+        self, url: str, data: dict[str, object], semaphore: asyncio.BoundedSemaphore | None
     ) -> CogniteHTTPResponse:
         # A nonce is single-use.
         # Resending a bound nonce fails, so a 429 must be retried with a newly created session.
