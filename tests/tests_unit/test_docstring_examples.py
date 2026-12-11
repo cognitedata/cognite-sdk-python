@@ -48,6 +48,7 @@ from cognite.client._api.data_modeling import (
 from cognite.client._api.data_modeling import (
     time_series as dm_time_series,
 )
+from cognite.client._api.data_products import versions as data_product_versions
 from cognite.client._api.hosted_extractors import destinations, jobs, mappings, sources
 from cognite.client._api.postgres_gateway import tables as postgres_gateway_tables
 from cognite.client._api.postgres_gateway import users as postgres_gateway_users
@@ -107,6 +108,7 @@ class TestDocstringExamples:
 
     def test_data_products(self) -> None:
         run_docstring_tests(data_products)
+        run_docstring_tests(data_product_versions)
 
     def test_events(self) -> None:
         run_docstring_tests(events)

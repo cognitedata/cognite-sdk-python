@@ -11,6 +11,7 @@ from typing import Literal, overload
 
 from cognite.client import AsyncCogniteClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
+from cognite.client._sync_api.data_products.versions import SyncDataProductVersionsAPI
 from cognite.client._sync_api_client import SyncAPIClient
 from cognite.client.data_classes.data_products import DataProduct, DataProductList, DataProductUpdate, DataProductWrite
 from cognite.client.utils._async_helpers import SyncIterator, run_sync
@@ -22,6 +23,7 @@ class SyncDataProductsAPI(SyncAPIClient):
 
     def __init__(self, async_client: AsyncCogniteClient) -> None:
         self.__async_client = async_client
+        self.versions = SyncDataProductVersionsAPI(async_client)
 
     @overload
     def __call__(self, chunk_size: None = None, limit: int | None = None) -> Iterator[DataProduct]: ...
@@ -191,16 +193,23 @@ class SyncDataProductsAPI(SyncAPIClient):
         """
         `Delete one or more data products <https://api-docs.cognite.com/20230101/tag/Data-products/operation/deleteDataProduct>`_.
 
+        Note:
+            A data product can not be deleted while it has versions.
+
         Args:
             external_id (str | SequenceNotStr[str]): External ID or list of external IDs.
 
         Examples:
 
-            Delete a data product:
+            Delete a data product, after deleting its versions:
 
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
+                >>> versions = client.data_products.versions.list("my_data_product", limit=None)
+                >>> client.data_products.versions.delete(
+                ...     "my_data_product", [v.version for v in versions]
+                ... )
                 >>> client.data_products.delete("my_data_product")
         """
         return run_sync(self.__async_client.data_products.delete(external_id=external_id))
