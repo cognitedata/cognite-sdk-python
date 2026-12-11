@@ -6,13 +6,13 @@ This file is auto-generated from the Async API modules, - do not edit manually!
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import overload
 
 from cognite.client import AsyncCogniteClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client._sync_api_client import SyncAPIClient
-from cognite.client.data_classes.raw import Database, DatabaseList
+from cognite.client.data_classes.raw import Database, DatabaseList, DatabaseWrite
 from cognite.client.utils._async_helpers import SyncIterator, run_sync
 from cognite.client.utils.useful_types import SequenceNotStr
 
@@ -47,17 +47,18 @@ class SyncRawDatabasesAPI(SyncAPIClient):
         yield from SyncIterator(self.__async_client.raw.databases(chunk_size=chunk_size, limit=limit))  # type: ignore [misc]
 
     @overload
-    def create(self, name: str) -> Database: ...
+    def create(self, name: str, data_domain_external_id: str | None = None) -> Database: ...
 
     @overload
-    def create(self, name: list[str]) -> DatabaseList: ...
+    def create(self, name: list[str], data_domain_external_id: str | None = None) -> DatabaseList: ...
 
-    def create(self, name: str | list[str]) -> Database | DatabaseList:
+    def create(self, name: str | list[str], data_domain_external_id: str | None = None) -> Database | DatabaseList:
         """
         `Create one or more databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/createDBs>`_.
 
         Args:
             name (str | list[str]): A db name or list of db names to create.
+            data_domain_external_id (str | None): The external ID of the data domain to create the database(s) in. Leave out to create database(s) that are in no data domain. Alpha: needs data domains enabled for the project, and uses the alpha API.
 
         Returns:
             Database | DatabaseList: Database or list of databases that has been created.
@@ -70,8 +71,46 @@ class SyncRawDatabasesAPI(SyncAPIClient):
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.raw.databases.create("db1")
+
+            Create a new database in a data domain:
+
+                >>> res = client.raw.databases.create("db1", data_domain_external_id="my-domain")
         """
-        return run_sync(self.__async_client.raw.databases.create(name=name))
+        return run_sync(
+            self.__async_client.raw.databases.create(name=name, data_domain_external_id=data_domain_external_id)
+        )
+
+    @overload
+    def update(self, item: DatabaseWrite) -> Database: ...
+
+    @overload
+    def update(self, item: Sequence[DatabaseWrite]) -> DatabaseList: ...
+
+    def update(self, item: DatabaseWrite | Sequence[DatabaseWrite]) -> Database | DatabaseList:
+        """
+        `Move one or more databases to another data domain <https://api-docs.cognite.com/20230101/tag/Raw/operation/updateDBs>`_.
+
+        The data domain is the only field of a database that can be updated. It needs WRITE on the whole database in the
+        data domain it is in now and in the one it moves to. Setting the data domain it is in already is allowed and
+        changes nothing. Alpha: needs data domains enabled for the project, and uses the alpha API.
+
+        Args:
+            item (DatabaseWrite | Sequence[DatabaseWrite]): The database(s) to move, with the `data_domain_external_id` to move them to.
+
+        Returns:
+            Database | DatabaseList: The updated database(s).
+
+        Examples:
+
+            Move a database to a data domain:
+
+                >>> from cognite.client import CogniteClient, AsyncCogniteClient
+                >>> from cognite.client.data_classes import DatabaseWrite
+                >>> client = CogniteClient()
+                >>> # async_client = AsyncCogniteClient()  # another option
+                >>> res = client.raw.databases.update(DatabaseWrite("db1", data_domain_external_id="my-domain"))
+        """
+        return run_sync(self.__async_client.raw.databases.update(item=item))
 
     def delete(self, name: str | SequenceNotStr[str], recursive: bool = False) -> None:
         """
