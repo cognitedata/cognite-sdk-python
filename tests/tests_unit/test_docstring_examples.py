@@ -12,6 +12,7 @@ from cognite.client import _cognite_client, config, credentials
 from cognite.client._api import (
     ai,
     assets,
+    data_products,
     data_sets,
     datapoints,
     datapoints_subscriptions,
@@ -103,6 +104,9 @@ class TestDocstringExamples:
 
     def test_data_sets(self) -> None:
         run_docstring_tests(data_sets)
+
+    def test_data_products(self) -> None:
+        run_docstring_tests(data_products)
 
     def test_events(self) -> None:
         run_docstring_tests(events)
