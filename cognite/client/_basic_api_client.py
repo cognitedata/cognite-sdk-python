@@ -239,6 +239,13 @@ class BasicAsyncAPIClient:
     def _select_async_http_client(self, is_retryable: bool) -> AsyncHTTPClientWithRetry:
         return self._http_client_with_retry if is_retryable else self._http_client
 
+    @property
+    def _http_client_without_429_retry(self) -> AsyncHTTPClientWithRetry:
+        return AsyncHTTPClientWithRetry(
+            config=AsyncHTTPClientWithRetryConfig(status_codes_to_retry=set(), max_retries_read=0),
+            refresh_auth_header=self._refresh_auth_header,
+        )
+
     def _maturity_version_header(self, maturity: Literal["alpha", "beta"]) -> dict[str, str]:
         sub = self._api_subversion
         if maturity in sub:
@@ -391,6 +398,7 @@ class BasicAsyncAPIClient:
         *,
         semaphore: asyncio.BoundedSemaphore | None,
         content: str | bytes | AsyncIterator[bytes] | None = None,
+        retry_on_429: bool = True,
     ) -> CogniteHTTPResponse:
         if content is not None and json is not None:
             raise ValueError("Only one of 'content' and 'json' can be passed to '_post'")
@@ -400,7 +408,9 @@ class BasicAsyncAPIClient:
             # We want to control json dumping, so we pass it along to httpx2.Client.post as 'content'
             content = self._handle_json_dump(json, full_headers)
 
-        http_client = self._select_async_http_client(is_retryable)
+        http_client = (
+            self._select_async_http_client(is_retryable) if retry_on_429 else self._http_client_without_429_retry
+        )
         try:
             res = await http_client.request(
                 "POST",
