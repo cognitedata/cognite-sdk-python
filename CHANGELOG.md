@@ -14,6 +14,31 @@ As of 2025-08-29, changes are grouped as follows
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 - 📦 Dependencies: Dependency updates and changes.
 
+## [8.28.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.27.0...v8.28.0) (2026-12-11)
+
+
+### Features
+
+* **ai:** add forecast_dataframe and impute_dataframe ([#2876](https://github.com/cognitedata/cognite-sdk-python/issues/2876)) ([cd97385](https://github.com/cognitedata/cognite-sdk-python/commit/cd97385c21286c472a927fbfe1bb8927f212b579))
+* **capabilities:** add missing ACLs and integration scopes ([#2971](https://github.com/cognitedata/cognite-sdk-python/issues/2971)) ([013deaa](https://github.com/cognitedata/cognite-sdk-python/commit/013deaafa5d50f4d0be3da61d0d948f98b5726b6))
+* **data modeling:** support partial responses from /sync (`allow_partial_response`) ([#2974](https://github.com/cognitedata/cognite-sdk-python/issues/2974)) ([e3f8c95](https://github.com/cognitedata/cognite-sdk-python/commit/e3f8c95b7e2c6e7c864ca001ca7235019b9a9302))
+* **Data Products:** Add data classes for data products ([#2985](https://github.com/cognitedata/cognite-sdk-python/issues/2985)) ([a987a6a](https://github.com/cognitedata/cognite-sdk-python/commit/a987a6a1f0ae2e05448e0a93518680c4cacc067e))
+* **Datapoints:** Deprecate timezone-naive index in `insert_dataframe` ([#2960](https://github.com/cognitedata/cognite-sdk-python/issues/2960)) ([4921915](https://github.com/cognitedata/cognite-sdk-python/commit/492191565725dbfcc048f4e1fe59bd5dcfe1b73d))
+* **functions:** retrieve multiple function calls, and ignore_unknown_ids on delete ([#2968](https://github.com/cognitedata/cognite-sdk-python/issues/2968)) ([fc43523](https://github.com/cognitedata/cognite-sdk-python/commit/fc43523d335442e24fd6e40dd5ef67afd478fad3))
+* **workflows:** send forceRerun on data-aware workflow runs ([#2953](https://github.com/cognitedata/cognite-sdk-python/issues/2953)) ([fd26dc5](https://github.com/cognitedata/cognite-sdk-python/commit/fd26dc54e7077273459ebdcc1468fdbecd83108e))
+
+
+### Bug Fixes
+
+* **3d:** make `list_ancestor_nodes` return ancestors (not descendants...) ([#2965](https://github.com/cognitedata/cognite-sdk-python/issues/2965)) ([fa4659b](https://github.com/cognitedata/cognite-sdk-python/commit/fa4659b817cc6d9cf70e1e55144b8d4e1c058bc4))
+* **diagrams:** stop detect from sending every file in each job, and handle Timeout status ([#2964](https://github.com/cognitedata/cognite-sdk-python/issues/2964)) ([d280111](https://github.com/cognitedata/cognite-sdk-python/commit/d2801116b73615cbe4145a36550870f1700297e9))
+* **extraction pipelines:** return all config revisions in `config.list` ([#2973](https://github.com/cognitedata/cognite-sdk-python/issues/2973)) ([e3d0c5c](https://github.com/cognitedata/cognite-sdk-python/commit/e3d0c5c0308bab8f7c107ca42af276120678bcd1))
+* **hosted extractors:** fix KeyError when loading sources and mappings ([#2966](https://github.com/cognitedata/cognite-sdk-python/issues/2966)) ([1fda1af](https://github.com/cognitedata/cognite-sdk-python/commit/1fda1afcfe0823d5fd7677431c4ab5860137ba23))
+* split requests to stay within API batch limits ([#2967](https://github.com/cognitedata/cognite-sdk-python/issues/2967)) ([4edabe2](https://github.com/cognitedata/cognite-sdk-python/commit/4edabe230615c8b5afe3d877408acf7d47ad6098))
+* stop the SDK from triggering its own DeprecationWarnings ([#2972](https://github.com/cognitedata/cognite-sdk-python/issues/2972)) ([4805208](https://github.com/cognitedata/cognite-sdk-python/commit/48052087de35094080e50312aee730634b2f4187))
+* **transformations:** fix `schema.retrieve` for sequence rows and data modeling destinations ([#2970](https://github.com/cognitedata/cognite-sdk-python/issues/2970)) ([d2f03c4](https://github.com/cognitedata/cognite-sdk-python/commit/d2f03c42044425b9b99adb6a69176f7bd5663fc0))
+* **workflows:** correct TaskStatus values ([#2969](https://github.com/cognitedata/cognite-sdk-python/issues/2969)) ([4a7364c](https://github.com/cognitedata/cognite-sdk-python/commit/4a7364c62a0f601117e0d0af2c21707b983c07d8))
+
 ## [8.27.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.26.0...v8.27.0) (2026-12-02)
 
 
