@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import pytest
+
 from cognite.client.data_classes.integrations import (
+    ConfigRevision,
+    ConfigRevisionMetadata,
+    ConfigRevisionMetadataList,
     Extractor,
     Integration,
     IntegrationError,
@@ -130,6 +135,54 @@ class TestSyncResult:
 
         assert loaded.history is None
         assert loaded.errors is None
+
+
+class TestConfigRevision:
+    def test_as_write(self) -> None:
+        loaded = ConfigRevision(
+            external_id="my-integration",
+            revision=3,
+            created_time=1,
+            last_updated_time=2,
+            config="key: value",
+            description="A config revision",
+        )
+        write = loaded.as_write()
+        assert write.external_id == "my-integration"
+        assert write.config == "key: value"
+        assert write.description == "A config revision"
+
+
+class TestConfigRevisionMetadataList:
+    @staticmethod
+    def _make() -> ConfigRevisionMetadataList:
+        return ConfigRevisionMetadataList(
+            [
+                ConfigRevisionMetadata(external_id="a", revision=2, created_time=0, last_updated_time=0),
+                ConfigRevisionMetadata(external_id="a", revision=1, created_time=0, last_updated_time=0),
+                ConfigRevisionMetadata(external_id="b", revision=7, created_time=0, last_updated_time=0),
+            ]
+        )
+
+    def test_get_defaults_to_latest_revision(self) -> None:
+        found = self._make().get(external_id="a")
+        assert found is not None and found.revision == 2
+
+    def test_get_specific_revision(self) -> None:
+        found = self._make().get(external_id="a", revision=1)
+        assert found is not None and found.revision == 1
+
+    def test_get_missing_returns_none(self) -> None:
+        lst = self._make()
+        assert lst.get(external_id="missing") is None
+        assert lst.get(external_id="a", revision=99) is None
+
+    def test_get_requires_external_id_and_rejects_ids(self) -> None:
+        lst = self._make()
+        with pytest.raises(ValueError, match="external_id"):
+            lst.get(revision=1)
+        with pytest.raises(ValueError, match="only be looked up"):
+            lst.get(id=1)
 
 
 def test_extractor_load_dump() -> None:
