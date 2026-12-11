@@ -62,6 +62,23 @@ class StreamsAPI(APIClient):
                 ...         ),
                 ...     )
                 ... )
+
+            Create a stream whose records are deleted after 2 years, instead of using the retention of the template.
+            This requires a template where the data retention is configurable, which the template listing
+            (``client.data_modeling.streams.templates.list()``) tells you, together with the allowed range:
+
+                >>> from cognite.client.data_classes.data_modeling.streams import (
+                ...     StreamLifecycleWriteSettings,
+                ... )
+                >>> res = client.data_modeling.streams.create(
+                ...     StreamWrite(
+                ...         external_id="my-stream-with-retention",
+                ...         settings=StreamWriteSettings(
+                ...             template=StreamTemplate(name="BasicArchive"),
+                ...             lifecycle=StreamLifecycleWriteSettings(data_deleted_after="P730D"),
+                ...         ),
+                ...     )
+                ... )
         """
         return await self._create_multiple(
             items=items,

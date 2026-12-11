@@ -173,22 +173,49 @@ class StreamTemplate(CogniteResource):
         return cls(name=resource["name"])
 
 
+class StreamLifecycleWriteSettings(CogniteResource):
+    """Lifecycle settings to apply when creating a stream, overriding the defaults of the template.
+
+    Args:
+        data_deleted_after (str): How long records are kept before they are deleted, as an ISO-8601 duration of a
+            whole number of days (e.g. ``"P730D"``). Can only be set for templates where the ``dataDeletedAfter``
+            lifecycle setting is ``"configurable"``, and must be within the range the template allows, see
+            :class:`StreamTemplateLimit` and ``client.data_modeling.streams.templates.list()``.
+    """
+
+    def __init__(self, data_deleted_after: str) -> None:
+        self.data_deleted_after = data_deleted_after
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(data_deleted_after=resource["dataDeletedAfter"])
+
+
 class StreamWriteSettings(CogniteResource):
     """Write-side settings that specify which template to create the stream from.
 
     Args:
         template (StreamTemplate): The template to create the stream from.
+        lifecycle (StreamLifecycleWriteSettings | None): Lifecycle settings overriding the defaults of the template.
+            If omitted, the defaults of the template are used.
     """
 
-    def __init__(self, template: StreamTemplate) -> None:
+    def __init__(self, template: StreamTemplate, lifecycle: StreamLifecycleWriteSettings | None = None) -> None:
         self.template = template
+        self.lifecycle = lifecycle
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
-        return cls(template=StreamTemplate._load(resource["template"]))
+        return cls(
+            template=StreamTemplate._load(resource["template"]),
+            lifecycle=StreamLifecycleWriteSettings._load_if(resource.get("lifecycle")),
+        )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
-        return {"template": self.template.dump(camel_case=camel_case)}
+        out: dict[str, Any] = {"template": self.template.dump(camel_case=camel_case)}
+        if self.lifecycle is not None:
+            out["lifecycle"] = self.lifecycle.dump(camel_case=camel_case)
+        return out
 
 
 class StreamWrite(WriteableCogniteResource["StreamWrite"]):
@@ -227,21 +254,49 @@ class StreamWrite(WriteableCogniteResource["StreamWrite"]):
 class StreamTemplateLimit(CogniteResource):
     """A single limit or lifecycle setting of a stream template.
 
+    A ``"fixed"`` setting only has a ``value``. A ``"configurable"`` setting can be chosen when creating a stream
+    (see :class:`StreamLifecycleWriteSettings`), and also has ``min``, ``max`` and ``default``.
+
+    Values are an integer or float for numeric limits, an ISO-8601 duration string (e.g. ``"PT168H"``) for
+    durations, or ``"infinity"``.
+
     Args:
-        type (str): The kind of setting, e.g. ``"fixed"``.
+        type (str): The kind of setting: ``"fixed"`` or ``"configurable"``.
         name (str): Human readable description of the setting.
-        value (int | float | str): Integer or float for numeric limits, an ISO-8601 duration string
-            (e.g. ``"PT168H"``) for durations, or ``"infinity"``.
+        value (int | float | str): The value streams created from the template get. For a configurable setting
+            this is the same as ``default``.
+        min (int | float | str | None): The lowest value that can be chosen. Only for configurable settings.
+        max (int | float | str | None): The highest value that can be chosen. Only for configurable settings.
+        default (int | float | str | None): The value a stream gets when nothing is chosen. Only for configurable
+            settings.
     """
 
-    def __init__(self, type: str, name: str, value: int | float | str) -> None:
+    def __init__(
+        self,
+        type: str,
+        name: str,
+        value: int | float | str,
+        min: int | float | str | None = None,
+        max: int | float | str | None = None,
+        default: int | float | str | None = None,
+    ) -> None:
         self.type = type
         self.name = name
         self.value = value
+        self.min = min
+        self.max = max
+        self.default = default
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
-        return cls(type=resource["type"], name=resource["name"], value=resource["value"])
+        return cls(
+            type=resource["type"],
+            name=resource["name"],
+            value=resource["value"],
+            min=resource.get("min"),
+            max=resource.get("max"),
+            default=resource.get("default"),
+        )
 
 
 class StreamTemplateSettings(CogniteResource):
