@@ -345,6 +345,7 @@ class BasicAsyncAPIClient:
             headers=headers,
             timeout=timeout or self._config.timeout,
             semaphore=semaphore,
+            refresh_auth=include_cdf_headers,
         )
         try:
             async with ctx as resp:
