@@ -242,6 +242,7 @@ class AsyncHTTPClientWithRetry:
         follow_redirects: bool = False,
         timeout: float | None = None,
         semaphore: asyncio.BoundedSemaphore | None,
+        refresh_auth: bool = True,
     ) -> CogniteHTTPResponse:
         def coro_factory() -> HTTPResponseCoro:
             return self.httpx_async_client.request(
@@ -256,7 +257,9 @@ class AsyncHTTPClientWithRetry:
                 timeout=timeout,
             )
 
-        return await self._with_retry(coro_factory, url=url, headers=headers, semaphore=semaphore)
+        return await self._with_retry(
+            coro_factory, url=url, headers=headers, semaphore=semaphore, refresh_auth=refresh_auth
+        )
 
     @asynccontextmanager
     async def stream(
@@ -269,6 +272,7 @@ class AsyncHTTPClientWithRetry:
         headers: MutableMapping[str, str] | None = None,
         timeout: float | None = None,
         semaphore: asyncio.BoundedSemaphore | None,
+        refresh_auth: bool = True,
     ) -> AsyncIterator[CogniteHTTPResponse]:
         # This method is basically a clone of httpx2.AsyncClient.stream() so that we may add our own retry logic.
         def coro_factory() -> HTTPResponseCoro:
@@ -279,7 +283,10 @@ class AsyncHTTPClientWithRetry:
 
         response: CogniteHTTPResponse | None = None
         try:
-            yield (response := await self._with_retry(coro_factory, url=url, headers=headers, semaphore=semaphore))
+            response = await self._with_retry(
+                coro_factory, url=url, headers=headers, semaphore=semaphore, refresh_auth=refresh_auth
+            )
+            yield response
         finally:
             if response:
                 await response.aclose()
@@ -291,6 +298,7 @@ class AsyncHTTPClientWithRetry:
         url: str,
         headers: MutableMapping[str, str] | None,
         semaphore: asyncio.BoundedSemaphore | None,
+        refresh_auth: bool,
     ) -> CogniteHTTPResponse:
         # When no semaphore is passed, we use nullcontext to skip concurrency limiting. These come from
         # custom top-level POST or GET calls directly on the (Async)Cogniteclient. All normal API calls
@@ -301,8 +309,10 @@ class AsyncHTTPClientWithRetry:
         while True:
             try:
                 async with concurrency_control:
-                    # Ensure our credentials are not about to expire right before making the request:
-                    if headers is not None:
+                    # Ensure our credentials are not about to expire right before making the request. This must
+                    # never happen for requests to non-CDF URLs (e.g. signed cloud storage URLs), as that would leak
+                    # the token to a third party:
+                    if refresh_auth and headers is not None:
                         self.refresh_auth_header(headers)
                     response = await coro_factory()
 
