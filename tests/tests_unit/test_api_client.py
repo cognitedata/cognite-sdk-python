@@ -43,6 +43,7 @@ from tests.utils import get_or_raise, get_wrapped_async_client, jsgz_load
 
 BASE_URL = "http://localtest.com/api/v1/projects/test-project"
 URL_PATH = "/someurl"
+EXTERNAL_URL = "https://storage.example.com/signed-upload-url"
 API_CLIENT_LOGGER_NAME = "cognite.client._basic_api_client"
 
 RESPONSE = {"any": "ok"}
@@ -209,6 +210,29 @@ class TestBasicRequests:
         assert f"CognitePythonSDK:{__version__}" == headers["x-cdp-sdk"]
         assert "Bearer abc" == headers["Authorization"]
         assert "stuff" == headers["additional"]
+
+    @pytest.fixture
+    def allow_one_retry(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from cognite.client import global_config
+
+        monkeypatch.setattr(global_config, "max_retries", 1)
+        monkeypatch.setattr(global_config, "max_retry_backoff", 0)
+
+    @pytest.mark.usefixtures("allow_one_retry")
+    @pytest.mark.parametrize(
+        "include_cdf_headers, expect_auth",
+        [(False, False), (True, True)],
+    )
+    async def test_request_only_sends_auth_header_to_cdf(
+        self, httpx2_mock: HTTPXMock, api_client_with_token: APIClient, include_cdf_headers: bool, expect_auth: bool
+    ) -> None:
+        # Signed cloud storage URLs (file upload/download) must never receive our token, also not on retries:
+        httpx2_mock.add_response(method="PUT", url=EXTERNAL_URL, status_code=429)
+        httpx2_mock.add_response(method="PUT", url=EXTERNAL_URL, status_code=200)
+        await api_client_with_token._request(
+            "PUT", EXTERNAL_URL, content=b"x", headers={}, include_cdf_headers=include_cdf_headers, semaphore=None
+        )
+        assert [("Authorization" in req.headers) for req in httpx2_mock.get_requests()] == [expect_auth] * 2
 
     async def test_headers_correct_with_token_factory(
         self, mock_all_requests_ok: HTTPXMock, api_client_with_token_factory: APIClient
