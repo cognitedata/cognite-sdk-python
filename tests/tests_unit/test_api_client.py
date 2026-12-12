@@ -302,6 +302,32 @@ class TestBasicRequests:
         with pytest.raises(ValueError, match=r"contain NaN\(s\) or \+/\- Inf\!"):
             await api_client_with_token._post(URL_PATH, json=payload, semaphore=None)
 
+    @pytest.mark.parametrize(
+        "response_kwargs, expected_message",
+        [
+            pytest.param({"text": "<html>Bad Gateway</html>"}, "<html>Bad Gateway</html>", id="non-json body"),
+            pytest.param({"json": ["not", "a", "dict"]}, '["not","a","dict"]', id="json but not an object"),
+            pytest.param({"json": {"error": {"code": 400}}}, '{"error":{"code":400}}', id="error without message"),
+        ],
+    )
+    async def test_unexpected_error_body_does_not_mask_api_error(
+        self,
+        httpx2_mock: HTTPXMock,
+        api_client_with_token: APIClient,
+        response_kwargs: dict[str, Any],
+        expected_message: str,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        # With simplejson installed (e.g. on Databricks), our JSONDecodeError is not the one raised by httpx (stdlib):
+        from cognite.client.utils import _json_extended
+
+        monkeypatch.setattr(_json_extended, "JSONDecodeError", type("SimpleJSONDecodeError", (ValueError,), {}))
+        httpx2_mock.add_response(method="GET", url=BASE_URL + URL_PATH, status_code=400, **response_kwargs)
+        with pytest.raises(CogniteAPIError) as err:
+            await api_client_with_token._get(URL_PATH, semaphore=None)
+        assert err.value.code == 400
+        assert err.value.message == expected_message
+
     async def test__request_raises_unmodified_exception(self, api_client_with_token: APIClient) -> None:
         # Create circular ref in payload to raise an arbitrary ValueError
         # we want to make sure we _don't_ modify:
