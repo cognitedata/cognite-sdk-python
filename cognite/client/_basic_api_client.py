@@ -306,6 +306,7 @@ class BasicAsyncAPIClient:
                 headers=headers,
                 timeout=timeout or self._config.timeout,
                 semaphore=semaphore,
+                refresh_auth=include_cdf_headers,
             )
             self._log_successful_request(res)
             return res
