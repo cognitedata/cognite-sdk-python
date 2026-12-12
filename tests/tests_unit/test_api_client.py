@@ -234,6 +234,26 @@ class TestBasicRequests:
         )
         assert [("Authorization" in req.headers) for req in httpx2_mock.get_requests()] == [expect_auth] * 2
 
+    @pytest.mark.usefixtures("allow_one_retry")
+    @pytest.mark.parametrize(
+        "include_cdf_headers, expect_auth",
+        [(False, False), (True, True)],
+    )
+    async def test_stream_only_sends_auth_header_to_cdf(
+        self,
+        httpx2_mock: HTTPXMock,
+        api_client_with_token: APIClient,
+        include_cdf_headers: bool,
+        expect_auth: bool,
+    ) -> None:
+        httpx2_mock.add_response(method="GET", url=EXTERNAL_URL, status_code=429)
+        httpx2_mock.add_response(method="GET", url=EXTERNAL_URL, status_code=200)
+        async with api_client_with_token._stream(
+            "GET", full_url=EXTERNAL_URL, include_cdf_headers=include_cdf_headers, semaphore=None
+        ):
+            pass
+        assert [("Authorization" in req.headers) for req in httpx2_mock.get_requests()] == [expect_auth] * 2
+
     async def test_headers_correct_with_token_factory(
         self, mock_all_requests_ok: HTTPXMock, api_client_with_token_factory: APIClient
     ) -> None:
