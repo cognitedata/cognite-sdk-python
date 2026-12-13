@@ -12,7 +12,10 @@ from typing import TYPE_CHECKING, overload
 from cognite.client import AsyncCogniteClient
 from cognite.client._sync_api_client import SyncAPIClient
 from cognite.client.data_classes.ai import (
+    ForecastInput,
     ForecastInputTimeSeries,
+    ForecastOutput,
+    ForecastOutputList,
     ForecastResult,
     ForecastResultList,
     ImputeResult,
@@ -36,9 +39,19 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
     @overload
     def forecast(self, time_series: Sequence[ForecastInputTimeSeries]) -> ForecastResultList: ...
 
+    @overload
+    def forecast(self, time_series: ForecastInput) -> ForecastOutput: ...
+
+    @overload
+    def forecast(self, time_series: Sequence[ForecastInput]) -> ForecastOutputList: ...
+
     def forecast(
-        self, time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries]
-    ) -> ForecastResult | ForecastResultList:
+        self,
+        time_series: ForecastInputTimeSeries
+        | Sequence[ForecastInputTimeSeries]
+        | ForecastInput
+        | Sequence[ForecastInput],
+    ) -> ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList:
         """
         Forecast the next 512 points of each time series from its history.
 
@@ -48,22 +61,35 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
         model can use the relationships between them. A time series without an underlying pattern, such as random
         noise, a flat line, or a setpoint changed by an operator, will not give a useful forecast.
 
+        The time series are given in one of two shapes. As datapoints, with `ForecastInputTimeSeries`. Or as cohorts,
+        with `ForecastInput`: series on a shared time grid, where a series is a target to forecast or a covariate
+        that informs the forecast, with values known into the future, such as a planned setpoint.
+
         Note:
-            This endpoint is in beta, and is called with the beta ``cdf-version`` header.
+            This endpoint is in beta, and is called with the beta ``cdf-version`` header. The cohort shape,
+            `ForecastInput`, is in alpha: it is called with the alpha ``cdf-version`` header, and is only enabled on
+            some development and staging clusters.
 
         Args:
-            time_series (ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries]): The time series to forecast.
-                Each needs a unique label and between 2 and 8192 evenly spaced datapoints, at least one of which has a
-                value and is not marked missing. Time series in a cohort must have identical timestamps.
+            time_series (ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | ForecastInput | Sequence[ForecastInput]): The
+                time series to forecast, as datapoints or as cohorts, not both. As datapoints, each time series needs a
+                unique label and between 2 and 8192 evenly spaced datapoints, at least one of which has a value and is
+                not marked missing, and time series in a cohort must have identical timestamps.
 
         Returns:
-            ForecastResult | ForecastResultList: The result for a single time series, or one result per time series, in
-                input order. Use the 0.5 quantile, the median, as a single predicted value.
+            ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList: For datapoints, the result for a
+                single time series, or one result per time series, in input order. For cohorts, the forecast of a
+                single cohort, or one per cohort, in input order, each with the forecasts of its targets. An empty
+                sequence gives an empty ForecastResultList, whatever its declared type. Use the 0.5 quantile, the
+                median, as a single predicted value.
 
         Raises:
-            ValueError: If a label is repeated, a cohort has more than 32 time series, or a time series or cohort is
-                over 5 MiB on its own. These are the API's limits for one request, and a cohort is always sent in one
-                request.
+            TypeError: If datapoints and cohorts are mixed in one call.
+            ValueError: If a label is repeated (within the call for datapoints, within a cohort for cohorts), a
+                cohort has more than 32 time series, or a time series or cohort is over 5 MiB on its own. These are the
+                API's limits for one request, and a cohort is always sent in one request.
+            CogniteAPIError: If a request fails. Its `failed`, `successful` and `skipped` hold labels for datapoints,
+                and the ForecastInput objects themselves for cohorts, since a cohort may have no name.
 
         Examples:
 
@@ -103,6 +129,24 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
                 ...         ),
                 ...     ]
                 ... )
+
+            Forecast a pressure from its history and a setpoint that is known 60 minutes ahead, as a cohort. The
+            forecast starts after the pressure's last value, and uses the setpoint's values after it:
+
+                >>> from cognite.client.data_classes.ai import ForecastInput, ForecastInputSeries
+                >>> res = client.ai.time_series.forecast(
+                ...     ForecastInput(
+                ...         start=1790812800000,
+                ...         interval=60_000,
+                ...         series=[
+                ...             ForecastInputSeries("23-PT-1101", [42.1, 42.4, 42.9] * 100),
+                ...             ForecastInputSeries(
+                ...                 "23-PIC-1101-SP", [42.0] * 300 + [45.0] * 60, role="covariate"
+                ...             ),
+                ...         ],
+                ...     )
+                ... )
+                >>> median = res.to_pandas()["23-PT-1101"]
         """
         return run_sync(self.__async_client.ai.time_series.forecast(time_series=time_series))
 

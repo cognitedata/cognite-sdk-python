@@ -13,10 +13,17 @@ from cognite.client._api.ai.utils import (
     MAX_REQUEST_BYTES,
     MAX_SERIES_PER_REQUEST,
     group_series_by_cohort,
+    pack_cohort_requests,
     pack_series_requests,
+    validate_cohorts,
     validate_series_groups,
 )
-from cognite.client.data_classes.ai import ForecastInputDatapoint, ForecastInputTimeSeries
+from cognite.client.data_classes.ai import (
+    ForecastInput,
+    ForecastInputDatapoint,
+    ForecastInputSeries,
+    ForecastInputTimeSeries,
+)
 
 COHORTS = [None] * 12 + [f"train-{i}" for i in range(12)]
 
@@ -135,3 +142,56 @@ class TestSplitIntoRequestsAsSent:
         measured = [[s.label for s in call.args[0]] for call in size_as_sent.call_args_list]
         assert ["p", "q", "r"] in measured
         assert ["p", "r", "q"] not in measured
+
+
+def _cohort(name: str, n_series: int) -> ForecastInput:
+    return ForecastInput(0, 60_000, [ForecastInputSeries(f"{name}-{i}", [1.0, 2.0]) for i in range(n_series)], name)
+
+
+def _split_cohorts(cohorts: list[ForecastInput]) -> list[list[ForecastInput]]:
+    validate_cohorts(cohorts)
+    return pack_cohort_requests(cohorts)
+
+
+class TestSplitCohortsIntoRequests:
+    @pytest.mark.parametrize("seed", range(50))
+    def test_respects_limits_and_keeps_cohorts_whole_and_in_order(
+        self, seed: int, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        rng = random.Random(seed)
+        cohorts = [_cohort(str(i), rng.randint(1, MAX_SERIES_PER_REQUEST)) for i in range(rng.randint(1, 60))]
+        # Large cohorts on some seeds and small on others, so that both limits decide where requests end.
+        max_size = MAX_REQUEST_BYTES // rng.choice([2, 100])
+        sizes = {c.cohort: rng.randint(1, max_size) for c in cohorts}
+
+        def size_of(group: Sequence[ForecastInput]) -> int:
+            return sum(sizes[c.cohort] for c in group)
+
+        monkeypatch.setattr(utils, "cohort_size_as_sent", size_of)
+
+        requests = _split_cohorts(cohorts)
+
+        assert [c for r in requests for c in r] == cohorts
+        assert all(sum(len(c.series) for c in r) <= MAX_SERIES_PER_REQUEST for r in requests)
+        assert all(size_of(r) <= MAX_REQUEST_BYTES for r in requests)
+
+    def test_cohort_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(utils, "cohort_size_as_sent", lambda group: 6 * 2**20)
+        with pytest.raises(ValueError, match=r"Cohort 'big' is 6\.0 MiB as sent"):
+            _split_cohorts([_cohort("big", 1)])
+
+    @pytest.mark.parametrize("gzip_disabled", [False, True], ids=["gzip", "no-gzip"])
+    @pytest.mark.parametrize(
+        "bytes_over, expected", [(0, [["x", "y"]]), (1, [["x"], ["y"]])], ids=["at-limit", "one-byte-over"]
+    )
+    def test_body_at_the_limit_fits_and_one_byte_over_splits(
+        self, gzip_disabled: bool, bytes_over: int, expected: list[list[str]], monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.setattr(global_config, "disable_gzip", gzip_disabled)
+        x, y = _cohort("x", 3), _cohort("y", 2)
+        monkeypatch.setattr(utils, "MAX_REQUEST_BYTES", utils.cohort_size_as_sent([x, y]) - bytes_over)
+
+        assert [[c.cohort for c in r] for r in _split_cohorts([x, y])] == expected
+
+    def test_empty_input_returns_no_requests(self) -> None:
+        assert _split_cohorts([]) == []
