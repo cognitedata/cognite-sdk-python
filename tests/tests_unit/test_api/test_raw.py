@@ -326,6 +326,43 @@ class TestRawDatabases:
         assert ungoverned.as_write().dump(camel_case=True) == {"name": "db2"}
         assert Database._load({"name": "db3"}).data_domain_external_id is None
 
+    def test_list_in_data_domains(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        with pytest.warns(FeaturePreviewWarning):
+            res = cognite_client.raw.databases.list(data_domain_external_ids=["sales", "UNGOVERNED"])
+        assert isinstance(res, DatabaseList)
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["dataDomainExternalIds"] == "sales,UNGOVERNED"
+        assert request.headers["cdf-version"] == "alpha"
+
+    def test_iter_in_data_domains(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        with pytest.warns(FeaturePreviewWarning):
+            dbs = list(cognite_client.raw.databases(chunk_size=1, data_domain_external_ids=["sales"]))
+        assert len(dbs) == 1
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["dataDomainExternalIds"] == "sales"
+        assert request.headers["cdf-version"] == "alpha"
+
+    def test_list_without_data_domains_does_not_use_alpha(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        cognite_client.raw.databases.list()
+        request = httpx2_mock.get_requests()[0]
+        assert "dataDomainExternalIds" not in request.url.params
+        assert request.headers["cdf-version"] != "alpha"
+
     def test_get_tables_in_db(
         self,
         cognite_client: CogniteClient,
@@ -369,6 +406,47 @@ class TestRawTables:
             assert async_client == res_list._cognite_client  # type: ignore [attr-defined]
         assert [{"name": "table1"}] == jsgz_load(httpx2_mock.get_requests()[0].content)["items"]
         assert mock_raw_table_response == res_list.dump(camel_case=True)
+
+    def test_create_with_ensure_parent_in_data_domain(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_table_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        with pytest.warns(FeaturePreviewWarning):
+            res = cognite_client.raw.tables.create(
+                "db1", name="table1", ensure_parent=True, data_domain_external_id="sales"
+            )
+        assert isinstance(res, Table)
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["ensureParent"] == "true"
+        assert jsgz_load(request.content) == {"items": [{"name": "table1"}], "dataDomainExternalId": "sales"}
+        assert request.headers["cdf-version"] == "alpha"
+
+    def test_create_with_ensure_parent_and_no_data_domain_does_not_use_alpha(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_table_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        cognite_client.raw.tables.create("db1", name="table1", ensure_parent=True)
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["ensureParent"] == "true"
+        assert jsgz_load(request.content) == {"items": [{"name": "table1"}]}
+        assert request.headers["cdf-version"] != "alpha"
+
+    def test_create_without_ensure_parent_sends_no_parameter(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_table_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        cognite_client.raw.tables.create("db1", name="table1")
+        assert "ensureParent" not in httpx2_mock.get_requests()[0].url.params
+
+    def test_create_data_domain_needs_ensure_parent(self, cognite_client: CogniteClient) -> None:
+        with pytest.raises(ValueError, match="only allowed with ensure_parent=True"):
+            cognite_client.raw.tables.create("db1", name="table1", data_domain_external_id="sales")
 
     def test_list(
         self,
@@ -472,6 +550,46 @@ class TestRawRows:
         )
         assert res is None
         assert example_raw_rows_insert == jsgz_load(httpx2_mock.get_requests()[0].content)["items"]
+
+    def test_insert_with_ensure_parent_in_data_domain(
+        self,
+        cognite_client: CogniteClient,
+        example_raw_rows_insert: list[dict[str, Any]],
+        mock_raw_row_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        with pytest.warns(FeaturePreviewWarning):
+            cognite_client.raw.rows.insert(
+                db_name="db1",
+                table_name="table1",
+                row={"row1": {"c1": 1, "c2": "2"}},
+                ensure_parent=True,
+                data_domain_external_id="sales",
+            )
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["ensureParent"] == "true"
+        assert jsgz_load(request.content) == {"items": example_raw_rows_insert, "dataDomainExternalId": "sales"}
+        assert request.headers["cdf-version"] == "alpha"
+
+    def test_insert_with_ensure_parent_and_no_data_domain_does_not_use_alpha(
+        self,
+        cognite_client: CogniteClient,
+        example_raw_rows_insert: list[dict[str, Any]],
+        mock_raw_row_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        cognite_client.raw.rows.insert(
+            db_name="db1", table_name="table1", row={"row1": {"c1": 1, "c2": "2"}}, ensure_parent=True
+        )
+        request = httpx2_mock.get_requests()[0]
+        assert jsgz_load(request.content) == {"items": example_raw_rows_insert}
+        assert request.headers["cdf-version"] != "alpha"
+
+    def test_insert_data_domain_needs_ensure_parent(self, cognite_client: CogniteClient) -> None:
+        with pytest.raises(ValueError, match="only allowed with ensure_parent=True"):
+            cognite_client.raw.rows.insert(
+                db_name="db1", table_name="table1", row={"row1": {"c1": 1}}, data_domain_external_id="sales"
+            )
 
     def test_insert_multiple_dto(
         self,

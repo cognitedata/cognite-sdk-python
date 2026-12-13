@@ -133,6 +133,7 @@ class SyncRawRowsAPI(SyncAPIClient):
         table_name: str,
         row: Sequence[Row] | Sequence[RowWrite] | Row | RowWrite | dict,
         ensure_parent: bool = False,
+        data_domain_external_id: str | None = None,
     ) -> None:
         """
         `Insert one or more rows into a table <https://api-docs.cognite.com/20230101/tag/Raw/operation/postRows>`_.
@@ -142,6 +143,7 @@ class SyncRawRowsAPI(SyncAPIClient):
             table_name (str): Name of the table.
             row (Sequence[Row] | Sequence[RowWrite] | Row | RowWrite | dict): The row(s) to insert
             ensure_parent (bool): Create database/table if they don't already exist.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Alpha, uses the alpha API.
 
         Examples:
 
@@ -164,15 +166,31 @@ class SyncRawRowsAPI(SyncAPIClient):
                 ...     "key-2": {"col1": 3, "col2": 4, "col3": "high five"},
                 ... }
                 >>> client.raw.rows.insert("db1", "table1", rows)
+
+            Insert rows, and create the database in a data domain if it does not exist:
+
+                >>> client.raw.rows.insert(
+                ...     "db1", "table1", rows, ensure_parent=True, data_domain_external_id="my-domain"
+                ... )
         """
         return run_sync(
             self.__async_client.raw.rows.insert(
-                db_name=db_name, table_name=table_name, row=row, ensure_parent=ensure_parent
+                db_name=db_name,
+                table_name=table_name,
+                row=row,
+                ensure_parent=ensure_parent,
+                data_domain_external_id=data_domain_external_id,
             )
         )
 
     def insert_dataframe(
-        self, db_name: str, table_name: str, dataframe: pd.DataFrame, ensure_parent: bool = False, dropna: bool = True
+        self,
+        db_name: str,
+        table_name: str,
+        dataframe: pd.DataFrame,
+        ensure_parent: bool = False,
+        dropna: bool = True,
+        data_domain_external_id: str | None = None,
     ) -> None:
         """
         `Insert pandas dataframe into a table <https://api-docs.cognite.com/20230101/tag/Raw/operation/postRows>`_.
@@ -185,6 +203,7 @@ class SyncRawRowsAPI(SyncAPIClient):
             dataframe (pd.DataFrame): The dataframe to insert. Index will be used as row keys.
             ensure_parent (bool): Create database/table if they don't already exist.
             dropna (bool): Remove NaNs (but keep None's in dtype=object columns) before inserting. Done individually per column. Default: True
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. Only allowed with `ensure_parent=True`. See `insert`. Alpha, uses the alpha API.
 
         Examples:
 
@@ -202,7 +221,12 @@ class SyncRawRowsAPI(SyncAPIClient):
         """
         return run_sync(
             self.__async_client.raw.rows.insert_dataframe(
-                db_name=db_name, table_name=table_name, dataframe=dataframe, ensure_parent=ensure_parent, dropna=dropna
+                db_name=db_name,
+                table_name=table_name,
+                dataframe=dataframe,
+                ensure_parent=ensure_parent,
+                dropna=dropna,
+                data_domain_external_id=data_domain_external_id,
             )
         )
 

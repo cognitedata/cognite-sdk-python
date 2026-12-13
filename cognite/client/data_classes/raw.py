@@ -250,7 +250,7 @@ class Database(WriteableCogniteResourceWithClientRef["DatabaseWrite"]):
     Args:
         name (str): Unique name of a database.
         created_time (int | None): Time the database was created.
-        data_domain_external_id (str | None): The external ID of the data domain the database belongs to. "UNGOVERNED" for a database that is in no data domain. Only returned when data domains are enabled for the project (alpha).
+        data_domain_external_id (str | None): The external ID of the data domain the database belongs to. "UNGOVERNED" is the default data domain, for a database created without one. Alpha.
     """
 
     def __init__(
@@ -273,7 +273,7 @@ class Database(WriteableCogniteResourceWithClientRef["DatabaseWrite"]):
 
     def as_write(self) -> DatabaseWrite:
         """Returns this Database as a DatabaseWrite"""
-        # UNGOVERNED is what the API returns for a database that is in no data domain, it can not be sent
+        # UNGOVERNED is the default data domain, it is what the API returns and it can not be sent
         domain = None if self.data_domain_external_id == "UNGOVERNED" else self.data_domain_external_id
         return DatabaseWrite(name=self.name, data_domain_external_id=domain)
 
@@ -298,7 +298,7 @@ class DatabaseWrite(WriteableCogniteResource["DatabaseWrite"]):
 
     Args:
         name (str): Unique name of a database.
-        data_domain_external_id (str | None): The external ID of the data domain to create the database in, or to move it to when used with `client.raw.databases.update`. Leave out to create a database that is in no data domain. Alpha, needs data domains enabled for the project.
+        data_domain_external_id (str | None): The external ID of the data domain to create the database in, or to move it to when used with `client.raw.databases.update`. Leave out to create the database in the "UNGOVERNED" data domain. Alpha.
     """
 
     def __init__(self, name: str, data_domain_external_id: str | None = None) -> None:
