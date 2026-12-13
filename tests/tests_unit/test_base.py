@@ -32,7 +32,13 @@ from cognite.client.data_classes._base import (
     WriteableCogniteResourceList,
 )
 from cognite.client.data_classes.agents import Agent
-from cognite.client.data_classes.ai import ForecastResult, ImputeResult, QuantileDatapoint
+from cognite.client.data_classes.ai import (
+    ForecastOutput,
+    ForecastOutputSeries,
+    ForecastResult,
+    ImputeResult,
+    QuantileDatapoint,
+)
 from cognite.client.data_classes.data_modeling import (
     EdgeListWithCursor,
     NodeListWithCursor,
@@ -414,6 +420,8 @@ class TestCogniteResource:
                     QuantileDatapoint,
                     ForecastResult,
                     ImputeResult,
+                    ForecastOutputSeries,
+                    ForecastOutput,
                 },
             )
         ],

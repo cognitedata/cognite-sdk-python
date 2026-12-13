@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import Enum
-from typing import TYPE_CHECKING, Any, Self
+from typing import TYPE_CHECKING, Any, Literal, Self
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList
 from cognite.client.data_classes.data_modeling import NodeId
@@ -336,11 +337,13 @@ def _median_to_pandas(label: str, points: Sequence[QuantileDatapoint]) -> pd.Dat
     return pd.DataFrame({label: [p.quantiles[_MEDIAN] for p in points]}, index=index)
 
 
-def _concat_columns(frames: dict[str, pd.DataFrame] | list[pd.DataFrame]) -> pd.DataFrame:
+def _concat_columns(
+    frames: dict[str, pd.DataFrame] | list[pd.DataFrame], keys: list[str | int] | None = None
+) -> pd.DataFrame:
     pd = local_import("pandas")
     if not frames:
         return pd.DataFrame(index=to_pandas_datetime_index([], timezone=UTC))
-    return pd.concat(frames, axis=1)
+    return pd.concat(frames, axis=1, keys=keys)
 
 
 class ForecastMetadata(CogniteResource):
@@ -584,3 +587,210 @@ class ImputeResultList(CogniteResourceList[ImputeResult]):
                 {r.label: _points_to_pandas(r.imputed, self.metadata.quantile_levels) for r in self.data}
             )
         return _concat_columns([_median_to_pandas(r.label, r.imputed) for r in self.data])
+
+
+@dataclass
+class ForecastInputSeries:
+    """One series of a `ForecastInput`, with a value per step of the cohort's time grid.
+
+    Args:
+        label (str): Caller-chosen identifier, unique within the cohort, echoed back in the result.
+        values (Sequence[float | None]): One value per step from the cohort's start. None or NaN hides a step from the
+            model. Steps after the last value are hidden, so series may have different lengths. pandas' nullable
+            dtypes, with `pd.NA`, aren't supported: pass `s.to_numpy(float, na_value=np.nan)` instead.
+        role (Literal['target', 'covariate']): A target is forecast. A covariate isn't, but informs the forecast of the
+            targets: its values after the targets' last value are known future values, such as a planned setpoint.
+    """
+
+    label: str
+    values: Sequence[float | None]
+    role: Literal["target", "covariate"] = "target"
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        values = [None if v is not None and math.isnan(v) else v for v in self.values]
+        return {"label": self.label, "role": self.role, "values": values}
+
+
+@dataclass
+class ForecastInput:
+    """One cohort sent to the forecast endpoint: series on a shared, evenly spaced time grid, forecast jointly.
+
+    Step `i` of the grid is at `start + i * interval`. The grid ends with the longest series. The forecast starts one
+    interval after the latest step where any target has a value.
+
+    Args:
+        start (int | float | str | datetime): The first step: milliseconds since epoch, a datetime, or a time-shift
+            string like "2d-ago".
+        interval (int): The time between steps, in milliseconds.
+        series (Sequence[ForecastInputSeries]): The series of the cohort, at least one of them a target.
+        cohort (str | None): A name, echoed back in the result.
+    """
+
+    start: int | float | str | datetime
+    interval: int
+    series: Sequence[ForecastInputSeries]
+    cohort: str | None = None
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output: dict[str, Any] = {
+            "start": timestamp_to_ms(self.start),
+            "interval": self.interval,
+            "series": [s.dump(camel_case) for s in self.series],
+        }
+        if self.cohort is not None:
+            output["cohort"] = self.cohort
+        return output
+
+
+class ForecastOutputSeries(CogniteResource):
+    """The forecast of one target series of a cohort.
+
+    Args:
+        label (str): The label of the target series.
+        quantiles (dict[float, list[float]]): Quantile level -> one value per forecasted step.
+    """
+
+    def __init__(self, label: str, quantiles: dict[float, list[float]]) -> None:
+        self.label = label
+        self.quantiles = quantiles
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        quantiles = {float(level): values for level, values in resource["quantiles"].items()}
+        return cls(label=resource["label"], quantiles=quantiles)
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        return {"label": self.label, "quantiles": {str(level): v for level, v in self.quantiles.items()}}
+
+
+class ForecastOutput(CogniteResource):
+    """The forecast of one cohort: its targets on the forecast's time grid.
+
+    Args:
+        start (int): The first forecasted step, in milliseconds since epoch.
+        end (int): One interval after the last forecasted step, in milliseconds since epoch.
+        interval (int): The time between steps, in milliseconds.
+        series (list[ForecastOutputSeries]): One forecast per target series, in input order. Covariates aren't
+            forecast.
+        cohort (str | None): The name of the cohort, if it had one.
+    """
+
+    def __init__(
+        self, start: int, end: int, interval: int, series: list[ForecastOutputSeries], cohort: str | None = None
+    ) -> None:
+        self.start = start
+        self.end = end
+        self.interval = interval
+        self.series = series
+        self.cohort = cohort
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(
+            start=resource["start"],
+            end=resource["end"],
+            interval=resource["interval"],
+            series=[ForecastOutputSeries._load(s) for s in resource["series"]],
+            cohort=resource.get("cohort"),
+        )
+
+    def dump(self, camel_case: bool = True) -> dict[str, Any]:
+        output: dict[str, Any] = {
+            "start": self.start,
+            "end": self.end,
+            "interval": self.interval,
+            "series": [s.dump(camel_case) for s in self.series],
+        }
+        if self.cohort is not None:
+            output["cohort"] = self.cohort
+        return output
+
+    @property
+    def timestamps(self) -> list[int]:
+        """The forecasted steps, in milliseconds since epoch."""
+        return list(range(self.start, self.end, self.interval))
+
+    def to_pandas(self, include_all_quantiles: bool = False) -> pd.DataFrame:  # type: ignore[override]
+        """Convert to a DataFrame with a DatetimeIndex and one column per target, named by its label, with the median.
+
+        Args:
+            include_all_quantiles (bool): Include every quantile level instead of only the median, as
+                `(label, quantile level)` columns.
+
+        Returns:
+            pd.DataFrame: The forecast.
+        """
+        pd = local_import("pandas")
+        index = to_pandas_datetime_index(self.timestamps, timezone=UTC)
+        if include_all_quantiles:
+            return pd.DataFrame(
+                {(s.label, level): values for s in self.series for level, values in s.quantiles.items()}, index=index
+            )
+        return pd.DataFrame({s.label: s.quantiles[_MEDIAN] for s in self.series}, index=index)
+
+
+class ForecastOutputList(CogniteResourceList[ForecastOutput]):
+    """Forecasts for several cohorts.
+
+    Args:
+        resources (Sequence[ForecastOutput]): One forecast per input cohort.
+        quantile_levels (list[float] | None): The quantile levels of every forecast. Empty for a list built from
+            forecasts alone, like a slice.
+    """
+
+    _RESOURCE = ForecastOutput
+
+    def __init__(self, resources: Sequence[ForecastOutput], quantile_levels: list[float] | None = None) -> None:
+        super().__init__(resources)
+        self.quantile_levels = quantile_levels or []
+
+    @classmethod
+    def _load_raw_api_response(cls, responses: list[dict[str, Any]]) -> Self:
+        # Responses to the requests of one call have the same quantile levels.
+        return cls(
+            [ForecastOutput._load(item) for response in responses for item in response["items"]],
+            quantile_levels=responses[0]["quantileLevels"],
+        )
+
+    def get(self, cohort: str) -> ForecastOutput | None:  # type: ignore[override]
+        """Get the forecast of a cohort by its name (user-given).
+
+        Args:
+            cohort (str): The name of the cohort.
+
+        Returns:
+            ForecastOutput | None: The first forecast with that name, or None if no cohort has it.
+        """
+        return next((item for item in self.data if item.cohort == cohort), None)
+
+    def dump_raw(self, camel_case: bool = True) -> dict[str, Any]:
+        """Dump the list the way the API returns it: the items, and the quantile levels.
+
+        Args:
+            camel_case (bool): Use camelCase for attribute names. Defaults to True.
+
+        Returns:
+            dict[str, Any]: The items and the quantile levels.
+        """
+        key = "quantileLevels" if camel_case else "quantile_levels"
+        return {"items": self.dump(camel_case), key: self.quantile_levels}
+
+    def to_pandas(self, include_all_quantiles: bool = False) -> pd.DataFrame:  # type: ignore[override]
+        """Convert to a DataFrame with a DatetimeIndex and one `(cohort, label)` column per target, with the median.
+
+        A cohort without a name is identified by its position in the list. Cohorts with different time grids are
+        aligned on their timestamps. Cohorts with the same name and a label in common give duplicate columns.
+
+        Args:
+            include_all_quantiles (bool): Include every quantile level instead of only the median, as
+                `(cohort, label, quantile level)` columns.
+
+        Returns:
+            pd.DataFrame: The forecasts.
+        """
+        # Labels are only unique within a cohort, so the cohort is needed to tell targets in different cohorts apart.
+        # The keys are a list, not dict keys, since cohort names may repeat.
+        return _concat_columns(
+            [item.to_pandas(include_all_quantiles) for item in self.data],
+            keys=[item.cohort or i for i, item in enumerate(self.data)],
+        )
