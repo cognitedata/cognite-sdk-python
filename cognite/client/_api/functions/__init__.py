@@ -347,12 +347,14 @@ class FunctionsAPI(APIClient):
         self,
         id: int | Sequence[int] | None = None,
         external_id: str | SequenceNotStr[str] | None = None,
+        ignore_unknown_ids: bool = False,
     ) -> None:
         """`Delete one or more functions <https://api-docs.cognite.com/20230101/tag/Functions/operation/deleteFunctions>`_.
 
         Args:
             id (int | Sequence[int] | None): Id or list of ids.
             external_id (str | SequenceNotStr[str] | None): External ID or list of external ids.
+            ignore_unknown_ids (bool): Ignore IDs and external IDs that are not found rather than throw an exception.
 
         Example:
 
@@ -366,6 +368,7 @@ class FunctionsAPI(APIClient):
         await self._delete_multiple(
             identifiers=IdentifierSequence.load(ids=id, external_ids=external_id),
             wrap_ids=True,
+            extra_body_fields={"ignoreUnknownIds": ignore_unknown_ids},
         )
 
     async def list(

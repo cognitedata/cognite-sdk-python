@@ -621,25 +621,26 @@ class TestFunctionsAPI:
 
         cognite_client.functions.create(name="myfunction", function_handle=function_handle, data_set_id=999)
 
-    def test_delete_single_id(self, mock_functions_delete_response: HTTPXMock, cognite_client: CogniteClient) -> None:
-        _ = cognite_client.functions.delete(id=1)
-        assert {"items": [{"id": 1}]} == jsgz_load(mock_functions_delete_response.get_requests()[0].content)
-
-    def test_delete_single_external_id(
-        self, mock_functions_delete_response: HTTPXMock, cognite_client: CogniteClient
+    @pytest.mark.parametrize(
+        "kwargs, expected_body",
+        [
+            ({"id": 1}, {"items": [{"id": 1}], "ignoreUnknownIds": False}),
+            ({"external_id": "func1"}, {"items": [{"externalId": "func1"}], "ignoreUnknownIds": False}),
+            (
+                {"id": [1, 2], "external_id": ["func1"], "ignore_unknown_ids": True},
+                {"items": [{"id": 1}, {"id": 2}, {"externalId": "func1"}], "ignoreUnknownIds": True},
+            ),
+        ],
+    )
+    def test_delete(
+        self,
+        kwargs: dict[str, Any],
+        expected_body: dict[str, Any],
+        mock_functions_delete_response: HTTPXMock,
+        cognite_client: CogniteClient,
     ) -> None:
-        _ = cognite_client.functions.delete(external_id="func1")
-        assert {"items": [{"externalId": "func1"}]} == jsgz_load(
-            mock_functions_delete_response.get_requests()[0].content
-        )
-
-    def test_delete_multiple_id_and_multiple_external_id(
-        self, mock_functions_delete_response: HTTPXMock, cognite_client: CogniteClient
-    ) -> None:
-        _ = cognite_client.functions.delete(id=[1, 2, 3], external_id=["func1", "func2"])
-        assert {
-            "items": [{"id": 1}, {"id": 2}, {"id": 3}, {"externalId": "func1"}, {"externalId": "func2"}]
-        } == jsgz_load(mock_functions_delete_response.get_requests()[0].content)
+        cognite_client.functions.delete(**kwargs)
+        assert expected_body == jsgz_load(mock_functions_delete_response.get_requests()[0].content)
 
     def test_list(self, mock_functions_filter_response: HTTPXMock, cognite_client: CogniteClient) -> None:
         res = cognite_client.functions.list()
@@ -1215,6 +1216,18 @@ class TestFunctionCallsAPI:
         res = cognite_client.functions.calls.retrieve(call_id=CALL_ID, function_id=FUNCTION_ID)
         assert isinstance(res, FunctionCall)
         assert CALL_COMPLETED == res.dump(camel_case=True)
+
+    def test_retrieve_multiple_calls(
+        self, mock_function_calls_retrieve_response: HTTPXMock, cognite_client: CogniteClient
+    ) -> None:
+        res = cognite_client.functions.calls.retrieve(
+            call_id=[CALL_ID], function_id=FUNCTION_ID, ignore_unknown_ids=True
+        )
+        assert isinstance(res, FunctionCallList)
+        assert [CALL_COMPLETED] == res.dump(camel_case=True)
+        assert {"items": [{"id": CALL_ID}], "ignoreUnknownIds": True} == jsgz_load(
+            mock_function_calls_retrieve_response.get_requests()[0].content
+        )
 
     @pytest.mark.usefixtures("mock_functions_retrieve_response")
     def test_retrieve_call_by_function_external_id(

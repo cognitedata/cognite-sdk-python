@@ -268,7 +268,7 @@ class Function(FunctionCore):
         """List all calls to this function.
 
         Args:
-            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout"].
+            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout", "ConcurrencyLimitExceeded"].
             schedule_id (int | None): Schedule id from which the call belongs (if any).
             start_time (dict[str, int] | None): Start time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
             end_time (dict[str, int] | None): End time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
@@ -677,7 +677,7 @@ class FunctionCall(CogniteResourceWithClientRef):
     Args:
         id (int): A server-generated ID for the object.
         start_time (int): Start time of the call, measured in number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
-        status (str): Status of the function call ("Running", "Completed" or "Failed").
+        status (str): Status of the function call ("Running", "Completed", "Failed", "Timeout" or "ConcurrencyLimitExceeded").
         function_id (int): No description.
         end_time (int | None): End time of the call, measured in number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
         scheduled_time (int | None): Scheduled time of the call, measured in number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
