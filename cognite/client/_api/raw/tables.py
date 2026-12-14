@@ -111,11 +111,11 @@ class RawTablesAPI(APIClient):
             raise ValueError("data_domain_external_id is only allowed with ensure_parent=True")
         params = {"ensureParent": True} if ensure_parent else None
         extra_body_fields = None
-        api_subversion = None
+        headers = None
         if data_domain_external_id is not None:
             self._data_domain_warning.warn()
             extra_body_fields = {"dataDomainExternalId": data_domain_external_id}
-            api_subversion = "alpha"
+            headers = self._alpha_version_header()
         if isinstance(name, str):
             items: dict[str, Any] | list[dict[str, Any]] = {"name": name}
         else:
@@ -128,7 +128,7 @@ class RawTablesAPI(APIClient):
             items=items,
             params=params,
             extra_body_fields=extra_body_fields,
-            api_subversion=api_subversion,
+            headers=headers,
         )
         return self._set_db_name_on_tables(tb, db_name)
 

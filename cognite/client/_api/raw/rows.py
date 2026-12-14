@@ -301,11 +301,11 @@ class RawRowsAPI(APIClient):
         if data_domain_external_id is not None and not ensure_parent:
             raise ValueError("data_domain_external_id is only allowed with ensure_parent=True")
         extra_body_fields: dict[str, Any] = {}
-        api_subversion = None
+        headers = None
         if data_domain_external_id is not None:
             self._data_domain_warning.warn()
             extra_body_fields["dataDomainExternalId"] = data_domain_external_id
-            api_subversion = "alpha"
+            headers = self._alpha_version_header()
         url_path = interpolate_and_url_encode(self._RESOURCE_PATH, db_name, table_name)
         tasks = [
             AsyncSDKTask(
@@ -313,7 +313,7 @@ class RawRowsAPI(APIClient):
                 url_path=url_path,
                 json={"items": chunk, **extra_body_fields},
                 params={"ensureParent": ensure_parent},
-                api_subversion=api_subversion,
+                headers=headers,
                 semaphore=self._get_semaphore("write"),
             )
             for chunk in self._process_row_input(row)

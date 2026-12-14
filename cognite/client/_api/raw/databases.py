@@ -16,7 +16,6 @@ from cognite.client.utils.useful_types import SequenceNotStr
 
 class RawDatabasesAPI(APIClient):
     _RESOURCE_PATH = "/raw/dbs"
-    _UPDATE_LIMIT = 1000
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
@@ -79,11 +78,11 @@ class RawDatabasesAPI(APIClient):
 
     def _data_domain_filter(
         self, data_domain_external_ids: str | Sequence[str] | None
-    ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-        if data_domain_external_ids is None:
+    ) -> tuple[dict[str, Any] | None, dict[str, str] | None]:
+        if not data_domain_external_ids:
             return None, None
         self._data_domain_warning.warn()
-        return {"dataDomainExternalIds": ",".join(wrap_single(data_domain_external_ids))}, {"cdf-version": "alpha"}
+        return {"dataDomainExternalIds": ",".join(wrap_single(data_domain_external_ids))}, self._alpha_version_header()
 
     @overload
     async def create(self, name: str, data_domain_external_id: str | None = None) -> Database: ...
@@ -118,18 +117,16 @@ class RawDatabasesAPI(APIClient):
         """
         assert_type(name, "name", [str, Sequence])
         extra: dict[str, Any] = {}
-        api_subversion = None
+        headers = None
         if data_domain_external_id is not None:
             self._data_domain_warning.warn()
             extra = {"dataDomainExternalId": data_domain_external_id}
-            api_subversion = "alpha"
+            headers = self._alpha_version_header()
         if isinstance(name, str):
             items: dict[str, Any] | list[dict[str, Any]] = {"name": name, **extra}
         else:
             items = [{"name": n, **extra} for n in name]
-        return await self._create_multiple(
-            list_cls=DatabaseList, resource_cls=Database, items=items, api_subversion=api_subversion
-        )
+        return await self._create_multiple(list_cls=DatabaseList, resource_cls=Database, items=items, headers=headers)
 
     async def delete(self, name: str | SequenceNotStr[str], recursive: bool = False) -> None:
         """`Delete one or more databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/deleteDBs>`_.
