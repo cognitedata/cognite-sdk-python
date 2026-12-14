@@ -40,10 +40,7 @@ class RawDatabasesAPI(APIClient):
 
     @overload
     def __call__(
-        self,
-        chunk_size: int,
-        limit: int | None = None,
-        data_domain_external_ids: str | Sequence[str] | None = None,
+        self, chunk_size: int, limit: int | None = None, data_domain_external_ids: str | Sequence[str] | None = None
     ) -> AsyncIterator[DatabaseList]: ...
 
     async def __call__(
@@ -163,9 +160,7 @@ class RawDatabasesAPI(APIClient):
         )
 
     async def list(
-        self,
-        limit: int | None = DEFAULT_LIMIT_READ,
-        data_domain_external_ids: str | Sequence[str] | None = None,
+        self, limit: int | None = DEFAULT_LIMIT_READ, data_domain_external_ids: str | Sequence[str] | None = None
     ) -> DatabaseList:
         """`List databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/getDBs>`_.
 
