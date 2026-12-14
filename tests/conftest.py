@@ -42,7 +42,7 @@ def require_semaphore_on_every_request(request: pytest.FixtureRequest, monkeypat
     original = AsyncHTTPClientWithRetry._with_retry
 
     async def strict(
-        self: AsyncHTTPClientWithRetry, coro_factory: Any, *, url: str, headers: Any, semaphore: Any
+        self: AsyncHTTPClientWithRetry, coro_factory: Any, *, url: str, headers: Any, semaphore: Any, **kwargs: Any
     ) -> Any:
         if semaphore is None:
             pytest.fail(
@@ -52,7 +52,7 @@ def require_semaphore_on_every_request(request: pytest.FixtureRequest, monkeypat
                 "If this call legitimately holds the semaphore at a higher level, mark the test "
                 f"with @pytest.mark.{ALLOW_NO_SEMAPHORE_MARKER}('<reason>')."
             )
-        return await original(self, coro_factory, url=url, headers=headers, semaphore=semaphore)
+        return await original(self, coro_factory, url=url, headers=headers, semaphore=semaphore, **kwargs)
 
     monkeypatch.setattr(AsyncHTTPClientWithRetry, "_with_retry", strict)
 
