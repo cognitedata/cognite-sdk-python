@@ -298,7 +298,7 @@ class DatabaseWrite(WriteableCogniteResource["DatabaseWrite"]):
 
     Args:
         name (str): Unique name of a database.
-        data_domain_external_id (str | None): The external ID of the data domain to create the database in. Leave out to create the database in the "UNGOVERNED" data domain. Currently in alpha.
+        data_domain_external_id (str | None): The external ID of the data domain to create the database in, or to move it to when used with `client.raw.databases.update`. Leave out to create the database in the "UNGOVERNED" data domain. Currently in alpha.
     """
 
     def __init__(self, name: str, data_domain_external_id: str | None = None) -> None:
