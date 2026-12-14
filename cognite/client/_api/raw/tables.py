@@ -86,7 +86,7 @@ class RawTablesAPI(APIClient):
             db_name (str): Database to create the tables in.
             name (str | list[str]): A table name or list of table names to create.
             ensure_parent (bool): Create the database if it doesn't already exist.
-            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Alpha, uses the alpha API.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Currently in alpha.
 
         Returns:
             raw.Table | raw.TableList: raw.Table or list of tables that has been created.

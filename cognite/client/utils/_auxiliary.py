@@ -160,7 +160,7 @@ def remove_duplicates_keep_order(seq: Iterable[THashable]) -> list[THashable]:
     return [x for x in seq if x not in seen and not add(x)]
 
 
-def wrap_single(value: str | Sequence[str] | SequenceNotStr[str]) -> list[str]:
+def wrap_single(value: str | Sequence[str]) -> list[str]:
     return [value] if isinstance(value, str) else list(value)
 
 

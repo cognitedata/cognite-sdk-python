@@ -6,8 +6,8 @@ from typing import Any, Literal, overload
 
 from cognite.client._api_client import APIClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
-from cognite.client.data_classes.raw import Database, DatabaseList, DatabaseWrite
-from cognite.client.utils._auxiliary import split_into_chunks, unpack_items, unpack_items_in_payload, wrap_single
+from cognite.client.data_classes.raw import Database, DatabaseList
+from cognite.client.utils._auxiliary import split_into_chunks, unpack_items_in_payload, wrap_single
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._validation import assert_type
@@ -36,7 +36,7 @@ class RawDatabasesAPI(APIClient):
         self,
         chunk_size: None = None,
         limit: int | None = None,
-        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> AsyncIterator[Database]: ...
 
     @overload
@@ -44,14 +44,14 @@ class RawDatabasesAPI(APIClient):
         self,
         chunk_size: int,
         limit: int | None = None,
-        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> AsyncIterator[DatabaseList]: ...
 
     async def __call__(
         self,
         chunk_size: int | None = None,
         limit: int | None = None,
-        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> AsyncIterator[Database] | AsyncIterator[DatabaseList]:
         """Iterate over databases
 
@@ -60,7 +60,7 @@ class RawDatabasesAPI(APIClient):
         Args:
             chunk_size (int | None): Number of dbs to return in each chunk. Defaults to yielding one db a time.
             limit (int | None): Maximum number of dbs to return. Defaults to return all items.
-            data_domain_external_ids (str | SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Alpha, uses the alpha API.
+            data_domain_external_ids (str | Sequence[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Currently in alpha.
 
         Yields:
             Database | DatabaseList: No description.
@@ -78,14 +78,11 @@ class RawDatabasesAPI(APIClient):
             yield item
 
     def _data_domain_filter(
-        self, data_domain_external_ids: str | SequenceNotStr[str] | None
+        self, data_domain_external_ids: str | Sequence[str] | None
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
-        """The query parameter and the alpha header of a filter on data domains, or nothing without one."""
         if data_domain_external_ids is None:
             return None, None
         self._data_domain_warning.warn()
-        # The API takes the data domains as one comma separated parameter. A single data domain is wrapped,
-        # joining the string itself would split it into characters.
         return {"dataDomainExternalIds": ",".join(wrap_single(data_domain_external_ids))}, {"cdf-version": "alpha"}
 
     @overload
@@ -101,7 +98,7 @@ class RawDatabasesAPI(APIClient):
 
         Args:
             name (str | list[str]): A db name or list of db names to create.
-            data_domain_external_id (str | None): The external ID of the data domain to create the database(s) in. Leave out to create the database(s) in the "UNGOVERNED" data domain. Alpha, uses the alpha API.
+            data_domain_external_id (str | None): The external ID of the data domain to create the database(s) in. Leave out to create the database(s) in the "UNGOVERNED" data domain. Currently in alpha.
 
         Returns:
             Database | DatabaseList: Database or list of databases that has been created.
@@ -115,7 +112,7 @@ class RawDatabasesAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.raw.databases.create("db1")
 
-            Create a new database in a data domain:
+            Create a new database in a data domain (currently in alpha):
 
                 >>> res = client.raw.databases.create("db1", data_domain_external_id="my-domain")
         """
@@ -133,71 +130,6 @@ class RawDatabasesAPI(APIClient):
         return await self._create_multiple(
             list_cls=DatabaseList, resource_cls=Database, items=items, api_subversion=api_subversion
         )
-
-    @overload
-    async def update(self, item: DatabaseWrite) -> Database: ...
-
-    @overload
-    async def update(self, item: Sequence[DatabaseWrite]) -> DatabaseList: ...
-
-    async def update(self, item: DatabaseWrite | Sequence[DatabaseWrite]) -> Database | DatabaseList:
-        """`Move one or more databases to another data domain <https://api-docs.cognite.com/20230101/tag/Raw/operation/updateDBs>`_.
-
-        The data domain is the only field of a database that can be updated. It needs WRITE on the whole database in the
-        data domain it is in now and in the one it moves to. Setting the data domain it is in already is allowed and
-        changes nothing. Alpha, uses the alpha API.
-
-        Args:
-            item (DatabaseWrite | Sequence[DatabaseWrite]): The database(s) to move, with the `data_domain_external_id` to move them to.
-
-        Returns:
-            Database | DatabaseList: The updated database(s).
-
-        Examples:
-
-            Move a database to a data domain:
-
-                >>> from cognite.client import CogniteClient, AsyncCogniteClient
-                >>> from cognite.client.data_classes import DatabaseWrite
-                >>> client = CogniteClient()
-                >>> # async_client = AsyncCogniteClient()  # another option
-                >>> res = client.raw.databases.update(
-                ...     DatabaseWrite("db1", data_domain_external_id="my-domain")
-                ... )
-        """
-        assert_type(item, "item", [DatabaseWrite, Sequence])
-        single_item = isinstance(item, DatabaseWrite)
-        items = [item] if isinstance(item, DatabaseWrite) else list(item)
-        for db in items:
-            assert_type(db, "item", [DatabaseWrite])
-            if db.data_domain_external_id is None:
-                raise ValueError(f"data_domain_external_id is required to update database {db.name!r}")
-        self._data_domain_warning.warn()
-
-        semaphore = self._get_semaphore("write")
-        tasks = [
-            AsyncSDKTask(
-                self._post,
-                url_path=self._RESOURCE_PATH + "/update",
-                json={
-                    "items": [
-                        {"name": db.name, "update": {"dataDomainExternalId": {"set": db.data_domain_external_id}}}
-                        for db in chunk
-                    ]
-                },
-                api_subversion="alpha",
-                semaphore=semaphore,
-            )
-            for chunk in split_into_chunks(items, self._UPDATE_LIMIT)
-        ]
-        summary = await execute_async_tasks(tasks)
-        summary.raise_compound_exception_if_failed_tasks(
-            task_unwrap_fn=unpack_items_in_payload, task_list_element_unwrap_fn=lambda el: el["name"]
-        )
-        updated = summary.joined_results(unpack_items)
-        if single_item:
-            return Database._load(updated[0])._maybe_set_client_ref(self._cognite_client)
-        return DatabaseList._load(updated)._maybe_set_client_ref(self._cognite_client)
 
     async def delete(self, name: str | SequenceNotStr[str], recursive: bool = False) -> None:
         """`Delete one or more databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/deleteDBs>`_.
@@ -236,13 +168,13 @@ class RawDatabasesAPI(APIClient):
     async def list(
         self,
         limit: int | None = DEFAULT_LIMIT_READ,
-        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> DatabaseList:
         """`List databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/getDBs>`_.
 
         Args:
             limit (int | None): Maximum number of databases to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
-            data_domain_external_ids (str | SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain, and a data domain that does not exist matches nothing. Alpha, uses the alpha API.
+            data_domain_external_ids (str | Sequence[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain, and a data domain that does not exist matches nothing. Currently in alpha.
 
         Returns:
             DatabaseList: List of requested databases.

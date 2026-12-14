@@ -268,7 +268,7 @@ class RawRowsAPI(APIClient):
             table_name (str): Name of the table.
             row (Sequence[Row] | Sequence[RowWrite] | Row | RowWrite | dict): The row(s) to insert
             ensure_parent (bool): Create database/table if they don't already exist.
-            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Alpha, uses the alpha API.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Currently in alpha.
 
         Examples:
 
@@ -342,7 +342,7 @@ class RawRowsAPI(APIClient):
             dataframe (pd.DataFrame): The dataframe to insert. Index will be used as row keys.
             ensure_parent (bool): Create database/table if they don't already exist.
             dropna (bool): Remove NaNs (but keep None's in dtype=object columns) before inserting. Done individually per column. Default: True
-            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. Only allowed with `ensure_parent=True`. See `insert`. Alpha, uses the alpha API.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. Only allowed with `ensure_parent=True`. See `insert`. Currently in alpha.
 
         Examples:
 

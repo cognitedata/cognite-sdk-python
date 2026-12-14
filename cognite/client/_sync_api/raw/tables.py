@@ -71,7 +71,7 @@ class SyncRawTablesAPI(SyncAPIClient):
             db_name (str): Database to create the tables in.
             name (str | list[str]): A table name or list of table names to create.
             ensure_parent (bool): Create the database if it doesn't already exist.
-            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Alpha, uses the alpha API.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Currently in alpha.
 
         Returns:
             raw.Table | raw.TableList: raw.Table or list of tables that has been created.
@@ -93,10 +93,7 @@ class SyncRawTablesAPI(SyncAPIClient):
         """
         return run_sync(
             self.__async_client.raw.tables.create(
-                db_name=db_name,
-                name=name,
-                ensure_parent=ensure_parent,
-                data_domain_external_id=data_domain_external_id,
+                db_name=db_name, name=name, ensure_parent=ensure_parent, data_domain_external_id=data_domain_external_id
             )
         )
 
