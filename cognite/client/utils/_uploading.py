@@ -80,9 +80,11 @@ class AsyncFileChunker(AsyncIterable[bytes]):
         # Note: we can't rely on seek raising for non-seekable handles, e.g. on Windows it "succeeds" for pipes:
         if self._is_seekable():
             self._file_handle.seek(self._offset)
-        elif self._has_been_iterated:
+        elif self._has_been_iterated or self._offset:
             raise CogniteFileUploadError(
-                "Unable to resend the file content (e.g. when retrying) as the file handle is not seekable", code=400
+                "Unable to read the file content from the given offset, or resend it (e.g. when retrying), as the "
+                "file handle is not seekable",
+                code=400,
             )
         self._has_been_iterated = True
 
