@@ -20,7 +20,7 @@ from cognite.client._http_client import (
     get_global_async_httpx_client,
 )
 from cognite.client.config import global_config
-from cognite.client.exceptions import CogniteHTTPStatusError
+from cognite.client.exceptions import CogniteFileUploadError, CogniteHTTPStatusError
 from cognite.client.response import CogniteHTTPResponse
 from cognite.client.utils._uploading import AsyncFileChunker
 
@@ -221,7 +221,7 @@ class TestAsyncHTTPClientWithRetry:
                 return False
 
         httpx2_mock.add_response(method="PUT", url=URL, status_code=429)
-        with pytest.raises(RuntimeError, match="not seekable"):
+        with pytest.raises(CogniteFileUploadError, match="not seekable"):
             await retry_http_client.request(
                 "PUT", URL, content=AsyncFileChunker(NonSeekable(b"abcdef")), semaphore=asyncio.BoundedSemaphore(1)
             )

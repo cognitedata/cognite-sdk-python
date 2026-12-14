@@ -6,6 +6,8 @@ from collections.abc import AsyncIterable, AsyncIterator
 from io import BufferedReader, BytesIO, StringIO, TextIOBase
 from typing import Any, BinaryIO
 
+from cognite.client.exceptions import CogniteFileUploadError
+
 
 def prepare_content_for_upload(
     content: str | bytes | BinaryIO | AsyncIterable[bytes],
@@ -79,7 +81,9 @@ class AsyncFileChunker(AsyncIterable[bytes]):
         if self._is_seekable():
             self._file_handle.seek(self._offset)
         elif self._has_been_iterated:
-            raise RuntimeError("Unable to resend the file content as the file handle is not seekable")
+            raise CogniteFileUploadError(
+                "Unable to resend the file content (e.g. when retrying) as the file handle is not seekable", code=400
+            )
         self._has_been_iterated = True
 
         remaining = self.size
