@@ -27,6 +27,7 @@ from cognite.client._api.data_modeling.stream_templates import StreamTemplatesAP
 from cognite.client._api.data_modeling.streams import StreamsAPI
 from cognite.client._api.data_modeling.time_series import DataModelingTimeSeriesAPI
 from cognite.client._api.data_modeling.views import ViewsAPI
+from cognite.client._api.data_products import DataProductsAPI
 from cognite.client._api.data_sets import DataSetsAPI
 from cognite.client._api.datapoints import DatapointsAPI
 from cognite.client._api.datapoints_subscriptions import DatapointsSubscriptionAPI
@@ -122,6 +123,7 @@ from cognite.client._sync_api.data_modeling.stream_templates import SyncStreamTe
 from cognite.client._sync_api.data_modeling.streams import SyncStreamsAPI
 from cognite.client._sync_api.data_modeling.time_series import SyncDataModelingTimeSeriesAPI
 from cognite.client._sync_api.data_modeling.views import SyncViewsAPI
+from cognite.client._sync_api.data_products import SyncDataProductsAPI
 from cognite.client._sync_api.data_sets import SyncDataSetsAPI
 from cognite.client._sync_api.datapoints import SyncDatapointsAPI
 from cognite.client._sync_api.datapoints_subscriptions import SyncDatapointsSubscriptionAPI
@@ -306,6 +308,8 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             time_series=dm_time_series,
         )
         flip_spec_set_on(self.data_modeling, dm_statistics, dm_streams)
+
+        self.data_products = create_autospec(DataProductsAPI, instance=True, spec_set=True)
 
         self.data_sets = create_autospec(DataSetsAPI, instance=True, spec_set=True)
 
@@ -531,6 +535,8 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             time_series=dm_time_series,
         )
         flip_spec_set_on(self.data_modeling, dm_statistics, dm_streams)
+
+        self.data_products = create_autospec(SyncDataProductsAPI, instance=True, spec_set=True)
 
         self.data_sets = create_autospec(SyncDataSetsAPI, instance=True, spec_set=True)
 

@@ -1854,6 +1854,10 @@ class TestRetryableEndpoints:
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/extpipes/runs/list", True),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/extpipes/config", False),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/extpipes/config/revert", False),
+                # Data products
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts", False),
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/byids", True),
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/delete", False),
                 # Integrations
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/integrations", False),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/integrations/byids", True),

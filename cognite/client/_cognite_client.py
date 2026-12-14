@@ -8,6 +8,7 @@ from cognite.client._api.ai import AIAPI
 from cognite.client._api.annotations import AnnotationsAPI
 from cognite.client._api.assets import AssetsAPI
 from cognite.client._api.data_modeling import DataModelingAPI
+from cognite.client._api.data_products import DataProductsAPI
 from cognite.client._api.data_sets import DataSetsAPI
 from cognite.client._api.diagrams import DiagramsAPI
 from cognite.client._api.documents import DocumentsAPI
@@ -175,6 +176,7 @@ class AsyncCogniteClient:
         self.annotations = AnnotationsAPI(self._config, self._API_VERSION, self)
         self.functions = FunctionsAPI(self._config, self._API_VERSION, self)
         self.data_modeling = DataModelingAPI(self._config, self._API_VERSION, self)
+        self.data_products = DataProductsAPI(self._config, self._API_VERSION, self)
         self.documents = DocumentsAPI(self._config, self._API_VERSION, self)
         self.workflows = WorkflowAPI(self._config, self._API_VERSION, self)
         self.units = UnitAPI(self._config, self._API_VERSION, self)
@@ -414,6 +416,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.iam.user_profiles = UserProfilesAPI  # type: ignore
     AsyncCogniteClient.iam.principals = PrincipalsAPI  # type: ignore
     AsyncCogniteClient.data_sets = DataSetsAPI  # type: ignore
+    AsyncCogniteClient.data_products = DataProductsAPI  # type: ignore
     AsyncCogniteClient.sequences = SequencesAPI  # type: ignore
     AsyncCogniteClient.sequences.data = SequencesDataAPI  # type: ignore
     AsyncCogniteClient.time_series = TimeSeriesAPI  # type: ignore
