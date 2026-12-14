@@ -6,7 +6,7 @@ This file is auto-generated from the Async API modules, - do not edit manually!
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Iterator, Sequence
+from collections.abc import AsyncIterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, BinaryIO, Literal, overload
 
@@ -645,7 +645,7 @@ class SyncFilesAPI(SyncAPIClient):
 
     def upload_bytes(
         self,
-        content: str | bytes | BinaryIO | AsyncIterator[bytes],
+        content: str | bytes | BinaryIO | AsyncIterable[bytes],
         name: str,
         external_id: str | None = None,
         source: str | None = None,
@@ -669,7 +669,7 @@ class SyncFilesAPI(SyncAPIClient):
         Note that the maximum file size is 5GiB. In order to upload larger files use `multipart_upload_session`.
 
         Args:
-            content (str | bytes | BinaryIO | AsyncIterator[bytes]): The content to upload.
+            content (str | bytes | BinaryIO | AsyncIterable[bytes]): The content to upload.
             name (str): Name of the file.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             source (str | None): The source of the file.

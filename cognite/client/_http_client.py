@@ -9,6 +9,7 @@ from collections.abc import (
     Callable,
     Coroutine,
     Iterable,
+    Iterator,
     Mapping,
     MutableMapping,
 )
@@ -158,6 +159,9 @@ class AsyncHTTPClientWithRetryConfig:
         return self._max_retries_connect
 
 
+_NO_RETRIES_CONFIG = AsyncHTTPClientWithRetryConfig(max_retries_total=0)
+
+
 class RetryTracker:
     def __init__(self, url: str, config: AsyncHTTPClientWithRetryConfig) -> None:
         self.url = url
@@ -243,6 +247,10 @@ class AsyncHTTPClientWithRetry:
         timeout: float | None = None,
         semaphore: asyncio.BoundedSemaphore | None,
     ) -> CogniteHTTPResponse:
+        # Iterators (e.g. user-provided async generators) are consumed while being sent and can't be replayed, so
+        # retrying would send a truncated or empty body. Re-iterable bodies, like our AsyncFileChunker, are fine:
+        allow_retries = not isinstance(content, (Iterator, AsyncIterator))
+
         def coro_factory() -> HTTPResponseCoro:
             return self.httpx_async_client.request(
                 method,
@@ -256,7 +264,9 @@ class AsyncHTTPClientWithRetry:
                 timeout=timeout,
             )
 
-        return await self._with_retry(coro_factory, url=url, headers=headers, semaphore=semaphore)
+        return await self._with_retry(
+            coro_factory, url=url, headers=headers, semaphore=semaphore, allow_retries=allow_retries
+        )
 
     @asynccontextmanager
     async def stream(
@@ -291,13 +301,14 @@ class AsyncHTTPClientWithRetry:
         url: str,
         headers: MutableMapping[str, str] | None,
         semaphore: asyncio.BoundedSemaphore | None,
+        allow_retries: bool = True,
     ) -> CogniteHTTPResponse:
         # When no semaphore is passed, we use nullcontext to skip concurrency limiting. These come from
         # custom top-level POST or GET calls directly on the (Async)Cogniteclient. All normal API calls
         # will be assigned a semaphore in the APIClient layer.
         concurrency_control = semaphore or nullcontext()
 
-        retry_tracker = RetryTracker(url, self.config)
+        retry_tracker = RetryTracker(url, self.config if allow_retries else _NO_RETRIES_CONFIG)
         while True:
             try:
                 async with concurrency_control:
