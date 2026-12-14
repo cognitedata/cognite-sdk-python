@@ -273,9 +273,6 @@ class TestRawDatabases:
         assert db.data_domain_external_id == "sales"
         assert db.dump(camel_case=True) == {"name": "db1", "createdTime": 1, "dataDomainExternalId": "sales"}
         assert db.as_write().dump(camel_case=True) == {"name": "db1", "dataDomainExternalId": "sales"}
-        # UNGOVERNED is returned for a database in no data domain and can not be sent back
-        ungoverned = Database._load({"name": "db2", "dataDomainExternalId": "UNGOVERNED"})
-        assert ungoverned.as_write().dump(camel_case=True) == {"name": "db2"}
         assert Database._load({"name": "db3"}).data_domain_external_id is None
 
     def test_list_in_data_domains(

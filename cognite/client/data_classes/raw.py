@@ -273,9 +273,7 @@ class Database(WriteableCogniteResourceWithClientRef["DatabaseWrite"]):
 
     def as_write(self) -> DatabaseWrite:
         """Returns this Database as a DatabaseWrite"""
-        # UNGOVERNED is the default data domain, it is what the API returns and it can not be sent
-        domain = None if self.data_domain_external_id == "UNGOVERNED" else self.data_domain_external_id
-        return DatabaseWrite(name=self.name, data_domain_external_id=domain)
+        return DatabaseWrite(name=self.name, data_domain_external_id=self.data_domain_external_id)
 
     async def tables_async(self, limit: int | None = None) -> TableList:
         """Get the tables in this database.

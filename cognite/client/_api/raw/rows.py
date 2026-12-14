@@ -304,7 +304,7 @@ class RawRowsAPI(APIClient):
         api_subversion = None
         if data_domain_external_id is not None:
             self._data_domain_warning.warn()
-            extra_body_fields = {"dataDomainExternalId": data_domain_external_id}
+            extra_body_fields["dataDomainExternalId"] = data_domain_external_id
             api_subversion = "alpha"
         url_path = interpolate_and_url_encode(self._RESOURCE_PATH, db_name, table_name)
         tasks = [
