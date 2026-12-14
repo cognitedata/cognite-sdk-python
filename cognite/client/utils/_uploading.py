@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import warnings
 from collections.abc import AsyncIterable, AsyncIterator
-from io import BufferedReader, BytesIO, StringIO, TextIOBase, UnsupportedOperation
+from io import BufferedReader, BytesIO, StringIO, TextIOBase
 from typing import Any, BinaryIO
 
 
@@ -68,12 +68,18 @@ class AsyncFileChunker(AsyncIterable[bytes]):
         self._has_been_iterated = False
         self.size = size  # exposed so prepare_content_for_upload can set Content-Length
 
-    async def __aiter__(self) -> AsyncIterator[bytes]:
+    def _is_seekable(self) -> bool:
         try:
+            return self._file_handle.seekable()
+        except (AttributeError, ValueError):  # ValueError: closed file
+            return False
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        # Note: we can't rely on seek raising for non-seekable handles, e.g. on Windows it "succeeds" for pipes:
+        if self._is_seekable():
             self._file_handle.seek(self._offset)
-        except (AttributeError, UnsupportedOperation):
-            if self._has_been_iterated:
-                raise RuntimeError("Unable to resend the file content as the file handle is not seekable") from None
+        elif self._has_been_iterated:
+            raise RuntimeError("Unable to resend the file content as the file handle is not seekable")
         self._has_been_iterated = True
 
         remaining = self.size

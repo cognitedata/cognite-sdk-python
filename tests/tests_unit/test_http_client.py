@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import os
 import ssl
 import warnings
 from collections.abc import AsyncIterator, Callable, Iterator
@@ -217,13 +216,14 @@ class TestAsyncHTTPClientWithRetry:
     async def test_retried_upload_from_non_seekable_file_raises(
         self, retry_http_client: AsyncHTTPClientWithRetry, httpx2_mock: HTTPXMock
     ) -> None:
-        read_fd, write_fd = os.pipe()
-        os.write(write_fd, b"abcdef")
-        os.close(write_fd)
+        class NonSeekable(BytesIO):
+            def seekable(self) -> bool:
+                return False
+
         httpx2_mock.add_response(method="PUT", url=URL, status_code=429)
-        with open(read_fd, "rb") as pipe, pytest.raises(RuntimeError, match="not seekable"):
+        with pytest.raises(RuntimeError, match="not seekable"):
             await retry_http_client.request(
-                "PUT", URL, content=AsyncFileChunker(pipe), semaphore=asyncio.BoundedSemaphore(1)
+                "PUT", URL, content=AsyncFileChunker(NonSeekable(b"abcdef")), semaphore=asyncio.BoundedSemaphore(1)
             )
         assert [req.content for req in httpx2_mock.get_requests()] == [b"abcdef"]
 
