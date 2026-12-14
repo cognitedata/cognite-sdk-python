@@ -123,6 +123,7 @@ Contents
    data_modeling/aggregates
    data_modeling/graphql
    data_modeling/core_data_model
+   data_products
 
 .. toctree::
    :maxdepth: 1
