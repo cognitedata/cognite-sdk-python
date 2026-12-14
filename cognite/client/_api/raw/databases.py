@@ -7,7 +7,7 @@ from typing import Any, Literal, overload
 from cognite.client._api_client import APIClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client.data_classes.raw import Database, DatabaseList, DatabaseWrite
-from cognite.client.utils._auxiliary import split_into_chunks, unpack_items, unpack_items_in_payload
+from cognite.client.utils._auxiliary import split_into_chunks, unpack_items, unpack_items_in_payload, wrap_single
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._validation import assert_type
@@ -36,7 +36,7 @@ class RawDatabasesAPI(APIClient):
         self,
         chunk_size: None = None,
         limit: int | None = None,
-        data_domain_external_ids: SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> AsyncIterator[Database]: ...
 
     @overload
@@ -44,14 +44,14 @@ class RawDatabasesAPI(APIClient):
         self,
         chunk_size: int,
         limit: int | None = None,
-        data_domain_external_ids: SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> AsyncIterator[DatabaseList]: ...
 
     async def __call__(
         self,
         chunk_size: int | None = None,
         limit: int | None = None,
-        data_domain_external_ids: SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> AsyncIterator[Database] | AsyncIterator[DatabaseList]:
         """Iterate over databases
 
@@ -60,7 +60,7 @@ class RawDatabasesAPI(APIClient):
         Args:
             chunk_size (int | None): Number of dbs to return in each chunk. Defaults to yielding one db a time.
             limit (int | None): Maximum number of dbs to return. Defaults to return all items.
-            data_domain_external_ids (SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Alpha, uses the alpha API.
+            data_domain_external_ids (str | SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Alpha, uses the alpha API.
 
         Yields:
             Database | DatabaseList: No description.
@@ -78,15 +78,15 @@ class RawDatabasesAPI(APIClient):
             yield item
 
     def _data_domain_filter(
-        self, data_domain_external_ids: SequenceNotStr[str] | None
+        self, data_domain_external_ids: str | SequenceNotStr[str] | None
     ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
         """The query parameter and the alpha header of a filter on data domains, or nothing without one."""
         if data_domain_external_ids is None:
             return None, None
-        assert_type(data_domain_external_ids, "data_domain_external_ids", [Sequence])
         self._data_domain_warning.warn()
-        # The API takes the data domains as one comma separated parameter
-        return {"dataDomainExternalIds": ",".join(data_domain_external_ids)}, {"cdf-version": "alpha"}
+        # The API takes the data domains as one comma separated parameter. A single data domain is wrapped,
+        # joining the string itself would split it into characters.
+        return {"dataDomainExternalIds": ",".join(wrap_single(data_domain_external_ids))}, {"cdf-version": "alpha"}
 
     @overload
     async def create(self, name: str, data_domain_external_id: str | None = None) -> Database: ...
@@ -236,13 +236,13 @@ class RawDatabasesAPI(APIClient):
     async def list(
         self,
         limit: int | None = DEFAULT_LIMIT_READ,
-        data_domain_external_ids: SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> DatabaseList:
         """`List databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/getDBs>`_.
 
         Args:
             limit (int | None): Maximum number of databases to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
-            data_domain_external_ids (SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain, and a data domain that does not exist matches nothing. Alpha, uses the alpha API.
+            data_domain_external_ids (str | SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain, and a data domain that does not exist matches nothing. Alpha, uses the alpha API.
 
         Returns:
             DatabaseList: List of requested databases.

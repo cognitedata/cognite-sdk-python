@@ -339,6 +339,34 @@ class TestRawDatabases:
         assert request.url.params["dataDomainExternalIds"] == "sales,UNGOVERNED"
         assert request.headers["cdf-version"] == "alpha"
 
+    @pytest.mark.parametrize(
+        "domains, expected",
+        [("sales", "sales"), (["sales"], "sales"), (("sales", "UNGOVERNED"), "sales,UNGOVERNED")],
+    )
+    def test_list_in_data_domains_accepts_single_and_multiple(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+        domains: str | list[str] | tuple[str, ...],
+        expected: str,
+    ) -> None:
+        # A single string must be sent as one data domain, not split into characters
+        with pytest.warns(FeaturePreviewWarning):
+            cognite_client.raw.databases.list(data_domain_external_ids=domains)
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["dataDomainExternalIds"] == expected
+
+    def test_iter_in_data_domains_accepts_a_single_data_domain(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        with pytest.warns(FeaturePreviewWarning):
+            list(cognite_client.raw.databases(chunk_size=1, data_domain_external_ids="sales"))
+        assert httpx2_mock.get_requests()[0].url.params["dataDomainExternalIds"] == "sales"
+
     def test_iter_in_data_domains(
         self,
         cognite_client: CogniteClient,

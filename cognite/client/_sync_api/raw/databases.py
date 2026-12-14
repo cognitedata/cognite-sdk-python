@@ -28,19 +28,22 @@ class SyncRawDatabasesAPI(SyncAPIClient):
         self,
         chunk_size: None = None,
         limit: int | None = None,
-        data_domain_external_ids: SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> Iterator[Database]: ...
 
     @overload
     def __call__(
-        self, chunk_size: int, limit: int | None = None, data_domain_external_ids: SequenceNotStr[str] | None = None
+        self,
+        chunk_size: int,
+        limit: int | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> Iterator[DatabaseList]: ...
 
     def __call__(
         self,
         chunk_size: int | None = None,
         limit: int | None = None,
-        data_domain_external_ids: SequenceNotStr[str] | None = None,
+        data_domain_external_ids: str | SequenceNotStr[str] | None = None,
     ) -> Iterator[Database] | Iterator[DatabaseList]:
         """
         Iterate over databases
@@ -50,7 +53,7 @@ class SyncRawDatabasesAPI(SyncAPIClient):
         Args:
             chunk_size (int | None): Number of dbs to return in each chunk. Defaults to yielding one db a time.
             limit (int | None): Maximum number of dbs to return. Defaults to return all items.
-            data_domain_external_ids (SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Alpha, uses the alpha API.
+            data_domain_external_ids (str | SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Alpha, uses the alpha API.
 
         Yields:
             Database | DatabaseList: No description.
@@ -149,14 +152,14 @@ class SyncRawDatabasesAPI(SyncAPIClient):
         return run_sync(self.__async_client.raw.databases.delete(name=name, recursive=recursive))
 
     def list(
-        self, limit: int | None = DEFAULT_LIMIT_READ, data_domain_external_ids: SequenceNotStr[str] | None = None
+        self, limit: int | None = DEFAULT_LIMIT_READ, data_domain_external_ids: str | SequenceNotStr[str] | None = None
     ) -> DatabaseList:
         """
         `List databases <https://api-docs.cognite.com/20230101/tag/Raw/operation/getDBs>`_.
 
         Args:
             limit (int | None): Maximum number of databases to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
-            data_domain_external_ids (SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain, and a data domain that does not exist matches nothing. Alpha, uses the alpha API.
+            data_domain_external_ids (str | SequenceNotStr[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain, and a data domain that does not exist matches nothing. Alpha, uses the alpha API.
 
         Returns:
             DatabaseList: List of requested databases.
