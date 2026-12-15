@@ -28,11 +28,9 @@ The SDK v8 introduces **full async support** with the new `AsyncCogniteClient`. 
 # Async client (new in v8!)
 from cognite.client import AsyncCogniteClient
 
-
 async def main():
     client = AsyncCogniteClient()
     tss = await client.time_series.list()
-
 
 # Sync client (still supported)
 from cognite.client import CogniteClient

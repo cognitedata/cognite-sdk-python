@@ -337,10 +337,10 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
             source_oidc_credentials=self.source_oidc_credentials,
             destination_oidc_credentials=self.destination_oidc_credentials,
             data_set_id=self.data_set_id,
-            data_domain_external_id=self.data_domain_external_id,
             source_nonce=self.source_nonce,
             destination_nonce=self.destination_nonce,
             tags=self.tags,
+            data_domain_external_id=self.data_domain_external_id,
         )
 
     @property

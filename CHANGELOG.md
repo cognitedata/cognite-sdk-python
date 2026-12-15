@@ -915,19 +915,15 @@ As of 2025-08-29, changes are grouped as follows
 - When loading a Workflow version from dict, no longer gives a `400` when calling
   `client.workflows.versions.upsert(...)`. For example the following workflow version can now be upserted:
 ```python
-WorkflowVersionUpsert.load(
-    {
-        "workflowExternalId": "my_workflow",
-        "version": 1,
-        "workflowDefinition": {
-            "tasks": {
-                "externalId": "task1",
-                "type": "function",
-                "parameters": {"function": {"externalId": "myFunction"}},
-            }
-        },
+WorkflowVersionUpsert.load({
+    "workflowExternalId": "my_workflow", "version": 1,
+    "workflowDefinition": {
+      "tasks": {
+        "externalId": "task1",
+        "type": "function",
+        "parameters": {"function": {"externalId": "myFunction"}}}
     }
-)
+})
 ```
 
 ## [7.74.1] - 2025-04-01
