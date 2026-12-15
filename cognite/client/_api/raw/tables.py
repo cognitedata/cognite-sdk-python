@@ -9,6 +9,7 @@ from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client.data_classes import raw
 from cognite.client.utils._auxiliary import split_into_chunks, unpack_items_in_payload
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
+from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._url import interpolate_and_url_encode
 from cognite.client.utils._validation import assert_type
 from cognite.client.utils.useful_types import SequenceNotStr
@@ -16,6 +17,12 @@ from cognite.client.utils.useful_types import SequenceNotStr
 
 class RawTablesAPI(APIClient):
     _RESOURCE_PATH = "/raw/dbs/{}/tables"
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._data_domain_warning = FeaturePreviewWarning(
+            api_maturity="alpha", sdk_maturity="alpha", feature_name="Data domains for Raw tables", pluralize=True
+        )
 
     def _get_semaphore(self, operation: Literal["read", "write", "delete"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -57,17 +64,29 @@ class RawTablesAPI(APIClient):
             yield item
 
     @overload
-    async def create(self, db_name: str, name: str) -> raw.Table: ...
+    async def create(
+        self, db_name: str, name: str, ensure_parent: bool = False, data_domain_external_id: str | None = None
+    ) -> raw.Table: ...
 
     @overload
-    async def create(self, db_name: str, name: list[str]) -> raw.TableList: ...
+    async def create(
+        self, db_name: str, name: list[str], ensure_parent: bool = False, data_domain_external_id: str | None = None
+    ) -> raw.TableList: ...
 
-    async def create(self, db_name: str, name: str | list[str]) -> raw.Table | raw.TableList:
+    async def create(
+        self,
+        db_name: str,
+        name: str | list[str],
+        ensure_parent: bool = False,
+        data_domain_external_id: str | None = None,
+    ) -> raw.Table | raw.TableList:
         """`Create one or more tables <https://api-docs.cognite.com/20230101/tag/Raw/operation/createTables>`_.
 
         Args:
             db_name (str): Database to create the tables in.
             name (str | list[str]): A table name or list of table names to create.
+            ensure_parent (bool): Create the database if it doesn't already exist.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Currently in alpha.
 
         Returns:
             raw.Table | raw.TableList: raw.Table or list of tables that has been created.
@@ -80,8 +99,23 @@ class RawTablesAPI(APIClient):
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.raw.tables.create("db1", "table1")
+
+            Create a new table, and the database in a data domain if it does not exist:
+
+                >>> res = client.raw.tables.create(
+                ...     "db1", "table1", ensure_parent=True, data_domain_external_id="my-domain"
+                ... )
         """
         assert_type(name, "name", [str, Sequence])
+        if data_domain_external_id is not None and not ensure_parent:
+            raise ValueError("data_domain_external_id is only allowed with ensure_parent=True")
+        params = {"ensureParent": True} if ensure_parent else None
+        extra_body_fields = None
+        headers = None
+        if data_domain_external_id is not None:
+            self._data_domain_warning.warn()
+            extra_body_fields = {"dataDomainExternalId": data_domain_external_id}
+            headers = self._alpha_version_header()
         if isinstance(name, str):
             items: dict[str, Any] | list[dict[str, Any]] = {"name": name}
         else:
@@ -92,6 +126,9 @@ class RawTablesAPI(APIClient):
             input_resource_cls=raw.TableWrite,
             resource_path=interpolate_and_url_encode(self._RESOURCE_PATH, db_name),
             items=items,
+            params=params,
+            extra_body_fields=extra_body_fields,
+            headers=headers,
         )
         return self._set_db_name_on_tables(tb, db_name)
 

@@ -15,6 +15,7 @@ from cognite.client._sync_api.ai import SyncAIAPI
 from cognite.client._sync_api.annotations import SyncAnnotationsAPI
 from cognite.client._sync_api.assets import SyncAssetsAPI
 from cognite.client._sync_api.data_modeling import SyncDataModelingAPI
+from cognite.client._sync_api.data_products import SyncDataProductsAPI
 from cognite.client._sync_api.data_sets import SyncDataSetsAPI
 from cognite.client._sync_api.diagrams import SyncDiagramsAPI
 from cognite.client._sync_api.documents import SyncDocumentsAPI
@@ -75,6 +76,7 @@ class CogniteClient:
         self.annotations = SyncAnnotationsAPI(async_client)
         self.assets = SyncAssetsAPI(async_client)
         self.data_modeling = SyncDataModelingAPI(async_client)
+        self.data_products = SyncDataProductsAPI(async_client)
         self.data_sets = SyncDataSetsAPI(async_client)
         self.diagrams = SyncDiagramsAPI(async_client)
         self.documents = SyncDocumentsAPI(async_client)
