@@ -9,6 +9,7 @@ from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client.data_classes import raw
 from cognite.client.utils._auxiliary import split_into_chunks, unpack_items_in_payload
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
+from cognite.client.utils._data_domain import data_domain_create_options
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._url import interpolate_and_url_encode
 from cognite.client.utils._validation import assert_type
@@ -107,15 +108,10 @@ class RawTablesAPI(APIClient):
                 ... )
         """
         assert_type(name, "name", [str, Sequence])
-        if data_domain_external_id is not None and not ensure_parent:
-            raise ValueError("data_domain_external_id is only allowed with ensure_parent=True")
         params = {"ensureParent": True} if ensure_parent else None
-        extra_body_fields = None
-        api_subversion = None
-        if data_domain_external_id is not None:
-            self._data_domain_warning.warn()
-            extra_body_fields = {"dataDomainExternalId": data_domain_external_id}
-            api_subversion = "alpha"
+        extra_body_fields, headers = data_domain_create_options(
+            self, self._data_domain_warning, ensure_parent, data_domain_external_id
+        )
         if isinstance(name, str):
             items: dict[str, Any] | list[dict[str, Any]] = {"name": name}
         else:
@@ -128,7 +124,7 @@ class RawTablesAPI(APIClient):
             items=items,
             params=params,
             extra_body_fields=extra_body_fields,
-            api_subversion=api_subversion,
+            headers=headers,
         )
         return self._set_db_name_on_tables(tb, db_name)
 

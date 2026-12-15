@@ -273,7 +273,7 @@ class Database(WriteableCogniteResourceWithClientRef["DatabaseWrite"]):
 
     def as_write(self) -> DatabaseWrite:
         """Returns this Database as a DatabaseWrite"""
-        # UNGOVERNED is the default data domain, it is what the API returns and it can not be sent
+        # The default data domain can't be sent explicitly, so it is unset: leaving it out means "UNGOVERNED"
         domain = None if self.data_domain_external_id == "UNGOVERNED" else self.data_domain_external_id
         return DatabaseWrite(name=self.name, data_domain_external_id=domain)
 
@@ -298,7 +298,7 @@ class DatabaseWrite(WriteableCogniteResource["DatabaseWrite"]):
 
     Args:
         name (str): Unique name of a database.
-        data_domain_external_id (str | None): The external ID of the data domain to create the database in, or to move it to when used with `client.raw.databases.update`. Leave out to create the database in the "UNGOVERNED" data domain. Currently in alpha.
+        data_domain_external_id (str | None): The external ID of the data domain to create the database in, or to move it to when used with `client.raw.databases.update`. Leave out (None) to create the database in the "UNGOVERNED" data domain. `Database.as_write()` leaves it out for a database in that data domain. Currently in alpha.
     """
 
     def __init__(self, name: str, data_domain_external_id: str | None = None) -> None:

@@ -3,7 +3,9 @@ from __future__ import annotations
 import asyncio
 import ssl
 import warnings
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Callable, Iterator
+from io import BytesIO
+from typing import Any
 
 import httpx2
 import pytest
@@ -18,8 +20,9 @@ from cognite.client._http_client import (
     get_global_async_httpx_client,
 )
 from cognite.client.config import global_config
-from cognite.client.exceptions import CogniteHTTPStatusError
+from cognite.client.exceptions import CogniteFileUploadError, CogniteHTTPStatusError
 from cognite.client.response import CogniteHTTPResponse
+from cognite.client.utils._uploading import AsyncFileChunker
 
 
 @pytest.fixture
@@ -172,6 +175,68 @@ class TestAsyncHTTPClientWithRetry:
 
         assert resp.status_code == 200
         assert len(httpx2_mock.get_requests()) == 2
+
+    @pytest.mark.parametrize(
+        "make_content, expected_body",
+        [
+            pytest.param(lambda: AsyncFileChunker(BytesIO(b"abcdef")), b"abcdef", id="file chunker"),
+            pytest.param(lambda: AsyncFileChunker(BytesIO(b"abcdef"), offset=2, size=3), b"cde", id="multipart chunk"),
+            pytest.param(lambda: b"abcdef", b"abcdef", id="bytes"),
+        ],
+    )
+    async def test_retried_upload_resends_full_body(
+        self,
+        retry_http_client: AsyncHTTPClientWithRetry,
+        httpx2_mock: HTTPXMock,
+        make_content: Callable[[], Any],
+        expected_body: bytes,
+    ) -> None:
+        httpx2_mock.add_response(method="PUT", url=URL, status_code=429)
+        httpx2_mock.add_response(method="PUT", url=URL, status_code=200)
+        await retry_http_client.request(
+            "PUT",
+            URL,
+            content=make_content(),
+            headers={"content-length": str(len(expected_body))},
+            semaphore=asyncio.BoundedSemaphore(1),
+        )
+        assert [req.content for req in httpx2_mock.get_requests()] == [expected_body] * 2
+
+    async def test_upload_with_iterator_body_is_not_retried(
+        self, retry_http_client: AsyncHTTPClientWithRetry, httpx2_mock: HTTPXMock
+    ) -> None:
+        async def one_shot() -> AsyncIterator[bytes]:
+            yield b"abcdef"
+
+        httpx2_mock.add_response(method="PUT", url=URL, status_code=429)
+        with pytest.raises(CogniteHTTPStatusError):
+            await retry_http_client.request("PUT", URL, content=one_shot(), semaphore=asyncio.BoundedSemaphore(1))
+        assert len(httpx2_mock.get_requests()) == 1
+
+    @pytest.mark.parametrize(
+        "offset, expected_sent",
+        [
+            pytest.param(0, [b"abcdef"], id="retry needs to resend"),
+            pytest.param(2, [], id="non-zero offset"),
+        ],
+    )
+    async def test_upload_from_non_seekable_file_raises_when_seeking_is_needed(
+        self,
+        retry_http_client: AsyncHTTPClientWithRetry,
+        httpx2_mock: HTTPXMock,
+        offset: int,
+        expected_sent: list[bytes],
+    ) -> None:
+        class NonSeekable(BytesIO):
+            def seekable(self) -> bool:
+                return False
+
+        if expected_sent:
+            httpx2_mock.add_response(method="PUT", url=URL, status_code=429)
+        content = AsyncFileChunker(NonSeekable(b"abcdef"), offset=offset)
+        with pytest.raises(CogniteFileUploadError, match="not seekable"):
+            await retry_http_client.request("PUT", URL, content=content, semaphore=asyncio.BoundedSemaphore(1))
+        assert [req.content for req in httpx2_mock.get_requests()] == expected_sent
 
     async def test_stream_closes_failed_responses_before_retrying(
         self,

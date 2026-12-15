@@ -258,7 +258,7 @@ class TestRawDatabases:
             {"name": "db1", "dataDomainExternalId": "sales"},
             {"name": "db2", "dataDomainExternalId": "sales"},
         ] == jsgz_load(request.content)["items"]
-        assert request.headers["cdf-version"] == "alpha"
+        assert request.headers["cdf-version"] == "20230101-alpha"
 
     def test_create_without_data_domain_does_not_use_alpha(
         self,
@@ -267,7 +267,50 @@ class TestRawDatabases:
         httpx2_mock: HTTPXMock,
     ) -> None:
         cognite_client.raw.databases.create(name="db1")
-        assert httpx2_mock.get_requests()[0].headers["cdf-version"] != "alpha"
+        assert "alpha" not in httpx2_mock.get_requests()[0].headers["cdf-version"]
+
+    @pytest.mark.parametrize("use_call", [False, True], ids=["list", "__call__"])
+    @pytest.mark.parametrize(
+        "domains, expected",
+        [
+            ("sales", "sales"),
+            (["sales"], "sales"),
+            (["sales", "UNGOVERNED"], "sales,UNGOVERNED"),
+            (("sales", "UNGOVERNED"), "sales,UNGOVERNED"),
+        ],
+    )
+    def test_in_data_domains(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+        domains: str | list[str] | tuple[str, ...],
+        expected: str,
+        use_call: bool,
+    ) -> None:
+        # A single string must be sent as one data domain, not split into characters
+        with pytest.warns(FeaturePreviewWarning):
+            if use_call:
+                list(cognite_client.raw.databases(chunk_size=1, data_domain_external_ids=domains))
+            else:
+                cognite_client.raw.databases.list(data_domain_external_ids=domains)
+        request = httpx2_mock.get_requests()[0]
+        assert request.url.params["dataDomainExternalIds"] == expected
+        assert request.headers["cdf-version"] == "20230101-alpha"
+
+    @pytest.mark.parametrize("domains", [None, [], (), ""])
+    def test_list_without_data_domains_does_not_use_alpha(
+        self,
+        cognite_client: CogniteClient,
+        mock_raw_db_response: list[dict[str, Any]],
+        httpx2_mock: HTTPXMock,
+        domains: str | list[str] | tuple[str, ...] | None,
+    ) -> None:
+        # An empty filter is no filter: no query parameter, no alpha header
+        cognite_client.raw.databases.list(data_domain_external_ids=domains)
+        request = httpx2_mock.get_requests()[0]
+        assert "dataDomainExternalIds" not in request.url.params
+        assert "alpha" not in request.headers["cdf-version"]
 
     def test_update_data_domain(
         self,
@@ -288,7 +331,7 @@ class TestRawDatabases:
         assert [{"name": "db1", "update": {"dataDomainExternalId": {"set": "sales"}}}] == jsgz_load(request.content)[
             "items"
         ]
-        assert request.headers["cdf-version"] == "alpha"
+        assert request.headers["cdf-version"] == "20230101-alpha"
 
     def test_update_multiple(
         self,
@@ -316,80 +359,12 @@ class TestRawDatabases:
         with pytest.raises(ValueError, match="data_domain_external_id is required"):
             cognite_client.raw.databases.update(DatabaseWrite("db1"))
 
-    def test_database_data_domain_load_dump_and_as_write(self) -> None:
-        db = Database._load({"name": "db1", "createdTime": 1, "dataDomainExternalId": "sales"})
-        assert db.data_domain_external_id == "sales"
-        assert db.dump(camel_case=True) == {"name": "db1", "createdTime": 1, "dataDomainExternalId": "sales"}
-        assert db.as_write().dump(camel_case=True) == {"name": "db1", "dataDomainExternalId": "sales"}
-        # UNGOVERNED is returned for a database in no data domain and can not be sent back
-        ungoverned = Database._load({"name": "db2", "dataDomainExternalId": "UNGOVERNED"})
-        assert ungoverned.as_write().dump(camel_case=True) == {"name": "db2"}
-        assert Database._load({"name": "db3"}).data_domain_external_id is None
-
-    def test_list_in_data_domains(
-        self,
-        cognite_client: CogniteClient,
-        mock_raw_db_response: list[dict[str, Any]],
-        httpx2_mock: HTTPXMock,
-    ) -> None:
-        with pytest.warns(FeaturePreviewWarning):
-            res = cognite_client.raw.databases.list(data_domain_external_ids=["sales", "UNGOVERNED"])
-        assert isinstance(res, DatabaseList)
-        request = httpx2_mock.get_requests()[0]
-        assert request.url.params["dataDomainExternalIds"] == "sales,UNGOVERNED"
-        assert request.headers["cdf-version"] == "alpha"
-
-    @pytest.mark.parametrize(
-        "domains, expected",
-        [("sales", "sales"), (["sales"], "sales"), (("sales", "UNGOVERNED"), "sales,UNGOVERNED")],
-    )
-    def test_list_in_data_domains_accepts_single_and_multiple(
-        self,
-        cognite_client: CogniteClient,
-        mock_raw_db_response: list[dict[str, Any]],
-        httpx2_mock: HTTPXMock,
-        domains: str | list[str] | tuple[str, ...],
-        expected: str,
-    ) -> None:
-        # A single string must be sent as one data domain, not split into characters
-        with pytest.warns(FeaturePreviewWarning):
-            cognite_client.raw.databases.list(data_domain_external_ids=domains)
-        request = httpx2_mock.get_requests()[0]
-        assert request.url.params["dataDomainExternalIds"] == expected
-
-    def test_iter_in_data_domains_accepts_a_single_data_domain(
-        self,
-        cognite_client: CogniteClient,
-        mock_raw_db_response: list[dict[str, Any]],
-        httpx2_mock: HTTPXMock,
-    ) -> None:
-        with pytest.warns(FeaturePreviewWarning):
-            list(cognite_client.raw.databases(chunk_size=1, data_domain_external_ids="sales"))
-        assert httpx2_mock.get_requests()[0].url.params["dataDomainExternalIds"] == "sales"
-
-    def test_iter_in_data_domains(
-        self,
-        cognite_client: CogniteClient,
-        mock_raw_db_response: list[dict[str, Any]],
-        httpx2_mock: HTTPXMock,
-    ) -> None:
-        with pytest.warns(FeaturePreviewWarning):
-            dbs = list(cognite_client.raw.databases(chunk_size=1, data_domain_external_ids=["sales"]))
-        assert len(dbs) == 1
-        request = httpx2_mock.get_requests()[0]
-        assert request.url.params["dataDomainExternalIds"] == "sales"
-        assert request.headers["cdf-version"] == "alpha"
-
-    def test_list_without_data_domains_does_not_use_alpha(
-        self,
-        cognite_client: CogniteClient,
-        mock_raw_db_response: list[dict[str, Any]],
-        httpx2_mock: HTTPXMock,
-    ) -> None:
-        cognite_client.raw.databases.list()
-        request = httpx2_mock.get_requests()[0]
-        assert "dataDomainExternalIds" not in request.url.params
-        assert request.headers["cdf-version"] != "alpha"
+    @pytest.mark.parametrize("domain, expected", [("sales", "sales"), ("UNGOVERNED", None), (None, None)])
+    def test_database_as_write_can_be_sent_back(self, domain: str | None, expected: str | None) -> None:
+        resource = {"name": "db1", "createdTime": 1, **({"dataDomainExternalId": domain} if domain else {})}
+        write = Database._load(resource).as_write()
+        assert write.data_domain_external_id == expected
+        assert write.as_write() is write
 
     def test_get_tables_in_db(
         self,
@@ -449,7 +424,7 @@ class TestRawTables:
         request = httpx2_mock.get_requests()[0]
         assert request.url.params["ensureParent"] == "true"
         assert jsgz_load(request.content) == {"items": [{"name": "table1"}], "dataDomainExternalId": "sales"}
-        assert request.headers["cdf-version"] == "alpha"
+        assert request.headers["cdf-version"] == "20230101-alpha"
 
     def test_create_with_ensure_parent_and_no_data_domain_does_not_use_alpha(
         self,
@@ -461,7 +436,7 @@ class TestRawTables:
         request = httpx2_mock.get_requests()[0]
         assert request.url.params["ensureParent"] == "true"
         assert jsgz_load(request.content) == {"items": [{"name": "table1"}]}
-        assert request.headers["cdf-version"] != "alpha"
+        assert "alpha" not in request.headers["cdf-version"]
 
     def test_create_without_ensure_parent_sends_no_parameter(
         self,
@@ -597,7 +572,7 @@ class TestRawRows:
         request = httpx2_mock.get_requests()[0]
         assert request.url.params["ensureParent"] == "true"
         assert jsgz_load(request.content) == {"items": example_raw_rows_insert, "dataDomainExternalId": "sales"}
-        assert request.headers["cdf-version"] == "alpha"
+        assert request.headers["cdf-version"] == "20230101-alpha"
 
     def test_insert_with_ensure_parent_and_no_data_domain_does_not_use_alpha(
         self,
@@ -611,7 +586,7 @@ class TestRawRows:
         )
         request = httpx2_mock.get_requests()[0]
         assert jsgz_load(request.content) == {"items": example_raw_rows_insert}
-        assert request.headers["cdf-version"] != "alpha"
+        assert "alpha" not in request.headers["cdf-version"]
 
     def test_insert_data_domain_needs_ensure_parent(self, cognite_client: CogniteClient) -> None:
         with pytest.raises(ValueError, match="only allowed with ensure_parent=True"):

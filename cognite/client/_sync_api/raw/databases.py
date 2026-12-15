@@ -50,7 +50,7 @@ class SyncRawDatabasesAPI(SyncAPIClient):
         Args:
             chunk_size (int | None): Number of dbs to return in each chunk. Defaults to yielding one db a time.
             limit (int | None): Maximum number of dbs to return. Defaults to return all items.
-            data_domain_external_ids (str | Sequence[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Currently in alpha.
+            data_domain_external_ids (str | Sequence[str] | None): Only return the databases in these data domains. "UNGOVERNED" is the default data domain. Currently, in alpha.
 
         Yields:
             Database | DatabaseList: No description.
@@ -182,7 +182,7 @@ class SyncRawDatabasesAPI(SyncAPIClient):
 
             List the databases in a data domain:
 
-                >>> db_list = client.raw.databases.list(data_domain_external_ids=["my-domain"])
+                >>> db_list = client.raw.databases.list(data_domain_external_ids="my-domain")
         """
         return run_sync(
             self.__async_client.raw.databases.list(limit=limit, data_domain_external_ids=data_domain_external_ids)

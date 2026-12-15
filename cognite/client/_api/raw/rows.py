@@ -19,6 +19,7 @@ from cognite.client.utils._auxiliary import (
     unpack_items_in_payload,
 )
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
+from cognite.client.utils._data_domain import data_domain_create_options
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._importing import local_import
@@ -298,14 +299,9 @@ class RawRowsAPI(APIClient):
                 ...     "db1", "table1", rows, ensure_parent=True, data_domain_external_id="my-domain"
                 ... )
         """
-        if data_domain_external_id is not None and not ensure_parent:
-            raise ValueError("data_domain_external_id is only allowed with ensure_parent=True")
-        extra_body_fields: dict[str, Any] = {}
-        api_subversion = None
-        if data_domain_external_id is not None:
-            self._data_domain_warning.warn()
-            extra_body_fields = {"dataDomainExternalId": data_domain_external_id}
-            api_subversion = "alpha"
+        extra_body_fields, headers = data_domain_create_options(
+            self, self._data_domain_warning, ensure_parent, data_domain_external_id
+        )
         url_path = interpolate_and_url_encode(self._RESOURCE_PATH, db_name, table_name)
         tasks = [
             AsyncSDKTask(
@@ -313,7 +309,7 @@ class RawRowsAPI(APIClient):
                 url_path=url_path,
                 json={"items": chunk, **extra_body_fields},
                 params={"ensureParent": ensure_parent},
-                api_subversion=api_subversion,
+                headers=headers,
                 semaphore=self._get_semaphore("write"),
             )
             for chunk in self._process_row_input(row)
