@@ -5,11 +5,10 @@ from collections.abc import Callable
 from copy import deepcopy
 from decimal import Decimal
 from inspect import signature
-from typing import Any
+from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from typing_extensions import Self
 
 from cognite.client import AsyncCogniteClient, ClientConfig
 from cognite.client.credentials import Token
@@ -33,6 +32,7 @@ from cognite.client.data_classes._base import (
     WriteableCogniteResourceList,
 )
 from cognite.client.data_classes.agents import Agent
+from cognite.client.data_classes.ai import ForecastResult, ImputeResult, QuantileDatapoint
 from cognite.client.data_classes.data_modeling import (
     EdgeListWithCursor,
     NodeListWithCursor,
@@ -410,6 +410,10 @@ class TestCogniteResource:
                     NumberHistogram,
                     TimeHistogram,
                     UniqueValues,
+                    # Their quantiles are a map keyed by quantile level, not an object that can gain fields:
+                    QuantileDatapoint,
+                    ForecastResult,
+                    ImputeResult,
                 },
             )
         ],

@@ -313,24 +313,27 @@ class FunctionSchedulesAPI(APIClient):
             list_cls=FunctionSchedulesList,
         )
 
-    async def delete(self, id: int) -> None:
-        """`Delete a schedule associated with a specific project <https://api-docs.cognite.com/20230101/tag/Function-schedules/operation/deleteFunctionSchedules>`_.
+    async def delete(self, id: int | Sequence[int]) -> None:
+        """`Delete one or more function schedules <https://api-docs.cognite.com/20230101/tag/Function-schedules/operation/deleteFunctionSchedules>`_.
 
         Args:
-            id (int): Id of the schedule
+            id (int | Sequence[int]): Id or list of ids of the schedules to delete
 
         Examples:
 
-            Delete function schedule:
+            Delete a function schedule:
 
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> client.functions.schedules.delete(id=123)
 
+            Delete multiple function schedules:
+
+                >>> client.functions.schedules.delete([123, 456])
+
         """
-        url = f"{self._RESOURCE_PATH}/delete"
-        await self._post(url, json={"items": [{"id": id}]}, semaphore=self._get_semaphore("delete"))
+        await self._delete_multiple(identifiers=IdentifierSequence.load(ids=id), wrap_ids=True)
 
     async def get_input_data(self, id: int) -> dict[str, object] | None:
         """`Retrieve the input data to the associated function <https://api-docs.cognite.com/20230101/tag/Function-schedules/operation/getFunctionScheduleInputData>`_.

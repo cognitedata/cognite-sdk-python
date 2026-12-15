@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, Self, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
@@ -58,13 +56,13 @@ class InputMapping(CogniteResource, ABC):
 @dataclass
 class ProtoBufFile(CogniteResource):
     file_name: str
-    content: str
+    content: str | None = None  # Only set on write; the API does not return file content
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
         return cls(
             file_name=resource["fileName"],
-            content=resource["content"],
+            content=resource.get("content"),
         )
 
 

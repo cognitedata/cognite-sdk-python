@@ -4,9 +4,7 @@ import warnings
 from collections.abc import Sequence
 from datetime import datetime
 from enum import auto
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import (
     CogniteFilter,
@@ -30,7 +28,6 @@ from cognite.client.data_classes.data_modeling import NodeId
 from cognite.client.data_classes.datapoints import LatestDatapoint
 from cognite.client.data_classes.shared import TimestampRange
 from cognite.client.utils._async_helpers import run_sync
-from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._text import copy_doc_from_async
 from cognite.client.utils._time import MAX_TIMESTAMP_MS, MIN_TIMESTAMP_MS
 from cognite.client.utils.useful_types import SequenceNotStr
@@ -154,6 +151,12 @@ class TimeSeries(WriteableCogniteResourceWithClientRef["TimeSeriesWrite"]):
             data_set_id=self.data_set_id,
         )
 
+    def _datapoints_identifier(self) -> dict[str, Any]:
+        # Prefer instance_id: identifying time series by id/external_id is deprecated in the datapoints API
+        if self.instance_id is not None:
+            return {"instance_id": self.instance_id}
+        return {"id": self.id}
+
     async def count_async(self) -> int:
         """Returns the number of datapoints in this time series.
 
@@ -161,17 +164,8 @@ class TimeSeries(WriteableCogniteResourceWithClientRef["TimeSeriesWrite"]):
 
         Returns:
             int: The number of datapoints in this time series.
-
-        Raises:
-            RuntimeError: If the time series is string, as count aggregate is only supported for numeric data
-
-        Returns:
-            int: The total number of datapoints
         """
-        if self.is_string:
-            raise RuntimeError("String time series does not support count aggregate.")
-
-        identifier = Identifier.load(self.id, self.external_id, self.instance_id).as_dict()
+        identifier = self._datapoints_identifier()
         dps = await self._cognite_client.time_series.data.retrieve(
             **identifier, start=MIN_TIMESTAMP_MS, end=MAX_TIMESTAMP_MS + 1, aggregates="count", granularity="100d"
         )
@@ -190,7 +184,7 @@ class TimeSeries(WriteableCogniteResourceWithClientRef["TimeSeriesWrite"]):
         Returns:
             LatestDatapoint: A datapoint object containing the value and timestamp of the latest datapoint.
         """
-        identifier = Identifier.load(self.id, self.external_id, self.instance_id).as_dict()
+        identifier = self._datapoints_identifier()
         return await self._cognite_client.time_series.data.retrieve_latest(**identifier, before=before)
 
     @copy_doc_from_async(latest_async)
@@ -203,7 +197,7 @@ class TimeSeries(WriteableCogniteResourceWithClientRef["TimeSeriesWrite"]):
         Returns:
             Datapoint | None: A datapoint object containing the value and timestamp of the first datapoint.
         """
-        identifier = Identifier.load(self.id, self.external_id, self.instance_id).as_dict()
+        identifier = self._datapoints_identifier()
         if dps := await self._cognite_client.time_series.data.retrieve(
             **identifier, start=MIN_TIMESTAMP_MS, end=MAX_TIMESTAMP_MS + 1, limit=1
         ):

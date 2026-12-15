@@ -6,12 +6,12 @@ import math
 import os
 import warnings
 from collections import defaultdict
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from pathlib import Path
-from typing import Any, BinaryIO, Literal, overload
+from typing import Any, BinaryIO, Literal, assert_never, overload
 from urllib.parse import urlparse
 
-from typing_extensions import assert_never
+from typing_extensions import deprecated
 
 from cognite.client._api_client import APIClient
 from cognite.client._constants import (
@@ -49,9 +49,19 @@ from cognite.client.utils._uploading import AsyncFileChunker, prepare_content_fo
 from cognite.client.utils._validation import process_asset_subtree_ids, process_data_set_ids
 from cognite.client.utils.useful_types import SequenceNotStr
 
+_FILES_DEPRECATION_MESSAGE = "The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance."
+
 
 class FilesAPI(APIClient):
     _RESOURCE_PATH = "/files"
+
+    @staticmethod
+    def _deprecation_warning() -> None:
+        warnings.warn(
+            _FILES_DEPRECATION_MESSAGE,
+            DeprecationWarning,
+            stacklevel=3,
+        )
 
     def _get_semaphore(
         self, operation: Literal["read", "write", "delete", "upload", "download", "open_files"]
@@ -257,10 +267,14 @@ class FilesAPI(APIClient):
         file_metadata = FileMetadata._load(returned_file_metadata)
         return file_metadata, upload_url
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def retrieve(
         self, id: int | None = None, external_id: str | None = None, instance_id: NodeId | None = None
     ) -> FileMetadata | None:
         """`Retrieve a single file metadata by id <https://api-docs.cognite.com/20230101/tag/Files/operation/getFileByInternalId>`_.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         Args:
             id (int | None): ID
@@ -287,11 +301,13 @@ class FilesAPI(APIClient):
 
                 >>> res = client.files.retrieve(external_id="1")
         """
+        self._deprecation_warning()
         identifiers = IdentifierSequence.load(ids=id, external_ids=external_id, instance_ids=instance_id).as_singleton()
         return await self._retrieve_multiple(
             list_cls=FileMetadataList, resource_cls=FileMetadata, identifiers=identifiers
         )
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def retrieve_multiple(
         self,
         ids: Sequence[int] | None = None,
@@ -300,6 +316,9 @@ class FilesAPI(APIClient):
         ignore_unknown_ids: bool = False,
     ) -> FileMetadataList:
         """`Retrieve multiple file metadatas by id <https://api-docs.cognite.com/20230101/tag/Files/operation/byIdsFiles>`_.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         Args:
             ids (Sequence[int] | None): IDs
@@ -329,6 +348,7 @@ class FilesAPI(APIClient):
 
                 >>> res = client.files.retrieve_multiple(external_ids=["abc", "def"])
         """
+        self._deprecation_warning()
         identifiers = IdentifierSequence.load(ids=ids, external_ids=external_ids, instance_ids=instance_ids)
         return await self._retrieve_multiple(
             list_cls=FileMetadataList,
@@ -337,8 +357,12 @@ class FilesAPI(APIClient):
             ignore_unknown_ids=ignore_unknown_ids,
         )
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def aggregate_count(self, filter: FileMetadataFilter | dict[str, Any] | None = None) -> int:
         """`Aggregate files <https://api-docs.cognite.com/20230101/tag/Files/operation/aggregateFiles>`_.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         Args:
             filter (FileMetadataFilter | dict[str, Any] | None): Filter on file metadata filter with exact match
@@ -355,8 +379,10 @@ class FilesAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> aggregate_uploaded = client.files.aggregate_count(filter={"uploaded": True})
         """
+        self._deprecation_warning()
         return await self._aggregate_count(filter=filter)
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def delete(
         self,
         id: int | Sequence[int] | None = None,
@@ -364,6 +390,9 @@ class FilesAPI(APIClient):
         ignore_unknown_ids: bool = False,
     ) -> None:
         """`Delete files <https://api-docs.cognite.com/20230101/tag/Files/operation/deleteFiles>`_.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         Args:
             id (int | Sequence[int] | None): Id or list of ids
@@ -379,6 +408,7 @@ class FilesAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> client.files.delete(id=[1, 2, 3], external_id="3")
         """
+        self._deprecation_warning()
         await self._delete_multiple(
             identifiers=IdentifierSequence.load(ids=id, external_ids=external_id),
             wrap_ids=True,
@@ -399,6 +429,7 @@ class FilesAPI(APIClient):
         mode: Literal["replace_ignore_null", "patch", "replace"] = "replace_ignore_null",
     ) -> FileMetadataList: ...
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def update(
         self,
         item: FileMetadata
@@ -408,6 +439,9 @@ class FilesAPI(APIClient):
         mode: Literal["replace_ignore_null", "patch", "replace"] = "replace_ignore_null",
     ) -> FileMetadata | FileMetadataList:
         """`Update files <https://api-docs.cognite.com/20230101/tag/Files/operation/updateFiles>`_.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         Currently, a full replacement of labels on a file is not supported (only partial add/remove updates). See the example below on how to perform partial labels update.
 
@@ -449,6 +483,7 @@ class FilesAPI(APIClient):
                 >>> my_update = FileMetadataUpdate(id=1).labels.remove("PUMP")
                 >>> res = client.files.update(my_update)
         """
+        self._deprecation_warning()
         return await self._update_multiple(
             list_cls=FileMetadataList,
             resource_cls=FileMetadata,
@@ -458,6 +493,7 @@ class FilesAPI(APIClient):
             mode=mode,
         )
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def search(
         self,
         name: str | None = None,
@@ -465,6 +501,9 @@ class FilesAPI(APIClient):
         limit: int = DEFAULT_LIMIT_READ,
     ) -> FileMetadataList:
         """`Search for files <https://api-docs.cognite.com/20230101/tag/Files/operation/searchFiles>`_.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         Primarily meant for human-centric use-cases and data exploration, not for programs, since matching and ordering may change over time. Use the `list` function if stable or exact matches are required.
 
@@ -492,6 +531,7 @@ class FilesAPI(APIClient):
                 ...     name="xyz", filter=FileMetadataFilter(labels=my_label_filter)
                 ... )
         """
+        self._deprecation_warning()
         return await self._search(list_cls=FileMetadataList, search={"name": name}, filter=filter or {}, limit=limit)
 
     async def upload_content(
@@ -676,11 +716,7 @@ class FilesAPI(APIClient):
     ) -> FileMetadata:
         file_size = self._get_file_size(path)
         part_size, num_parts = self.calculate_part_size_and_count(file_size)
-        session = await self.multipart_upload_session(
-            parts=num_parts,
-            overwrite=overwrite,
-            **file_metadata.dump(camel_case=False),
-        )
+        session = await self._init_multipart_upload_session(file_metadata, num_parts, overwrite)
         await self._run_multipart_upload(session, path, part_size, file_size, num_parts)
         return session.file_metadata
 
@@ -800,7 +836,7 @@ class FilesAPI(APIClient):
         return await self._upload_bytes(content, res.json()["items"][0])
 
     async def _upload_bytes(
-        self, content: str | bytes | BinaryIO | AsyncIterator[bytes], returned_file_metadata: dict
+        self, content: str | bytes | BinaryIO | AsyncIterable[bytes], returned_file_metadata: dict
     ) -> FileMetadata:
         upload_url = returned_file_metadata["uploadUrl"]
         if urlparse(upload_url).netloc:
@@ -832,7 +868,7 @@ class FilesAPI(APIClient):
 
     async def upload_bytes(
         self,
-        content: str | bytes | BinaryIO | AsyncIterator[bytes],
+        content: str | bytes | BinaryIO | AsyncIterable[bytes],
         name: str,
         external_id: str | None = None,
         source: str | None = None,
@@ -855,7 +891,7 @@ class FilesAPI(APIClient):
         Note that the maximum file size is 5GiB. In order to upload larger files use `multipart_upload_session`.
 
         Args:
-            content (str | bytes | BinaryIO | AsyncIterator[bytes]): The content to upload.
+            content (str | bytes | BinaryIO | AsyncIterable[bytes]): The content to upload.
             name (str): Name of the file.
             external_id (str | None): The external ID provided by the client. Must be unique within the project.
             source (str | None): The source of the file.
@@ -920,6 +956,7 @@ class FilesAPI(APIClient):
 
         return await self._upload_bytes(content, res.json())
 
+    @deprecated(_FILES_DEPRECATION_MESSAGE, category=None)
     async def multipart_upload_session(
         self,
         name: str,
@@ -939,6 +976,9 @@ class FilesAPI(APIClient):
         overwrite: bool = False,
     ) -> FileMultipartUploadSession:
         """Begin uploading a file in multiple parts.
+
+        .. deprecated:: 8.23.0
+            The (asset-centric) Files metadata API is deprecated and is scheduled for removal on 2027-12-31. Create and query files as CogniteFile instances in the core data model (file content upload/download remain available via instance_id). See https://docs.cognite.com/cdf/deprecated for details and migration guidance.
 
         This allows uploading files larger than 5GiB.
         Note that the size of each part may not exceed 4000MiB, and the size of each part except the last
@@ -982,6 +1022,7 @@ class FilesAPI(APIClient):
                 ...     session.upload_part(0, "hello" * 1_200_000)
                 ...     session.upload_part(1, " world")
         """
+        self._deprecation_warning()
         file_metadata = FileMetadataWrite(
             name=name,
             external_id=external_id,
@@ -997,6 +1038,11 @@ class FilesAPI(APIClient):
             source_modified_time=source_modified_time,
             security_categories=security_categories,
         )
+        return await self._init_multipart_upload_session(file_metadata, parts, overwrite)
+
+    async def _init_multipart_upload_session(
+        self, file_metadata: FileMetadataWrite, parts: int, overwrite: bool
+    ) -> FileMultipartUploadSession:
         try:
             res = await self._post(
                 url_path=self._RESOURCE_PATH + "/initmultipartupload",
@@ -1006,7 +1052,7 @@ class FilesAPI(APIClient):
             )
         except CogniteAPIError as e:
             if e.code == 403 and "insufficient access rights" in e.message:
-                dsid_notice = " Try to provide a data_set_id." if data_set_id is None else ""
+                dsid_notice = " Try to provide a data_set_id." if file_metadata.data_set_id is None else ""
                 msg = f"Could not create a file due to insufficient access rights.{dsid_notice}"
                 raise CogniteAuthorizationError(
                     message=msg,
@@ -1094,7 +1140,7 @@ class FilesAPI(APIClient):
         )
 
     async def _upload_multipart_part(
-        self, upload_url: str, content: str | bytes | BinaryIO | AsyncIterator[bytes]
+        self, upload_url: str, content: str | bytes | BinaryIO | AsyncIterable[bytes]
     ) -> None:
         """Upload part of a file to an upload URL returned from `multipart_upload_session`.
 
@@ -1103,7 +1149,7 @@ class FilesAPI(APIClient):
 
         Args:
             upload_url (str): URL to upload file chunk to.
-            content (str | bytes | BinaryIO | AsyncIterator[bytes]): The content to upload.
+            content (str | bytes | BinaryIO | AsyncIterable[bytes]): The content to upload.
         """
         headers = {"accept": "*/*"}
         file_size, file_content = prepare_content_for_upload(content)
@@ -1375,7 +1421,12 @@ class FilesAPI(APIClient):
         ids = [id["id"] for id in all_ids if "id" in id]
         external_ids = [id["externalId"] for id in all_ids if "externalId" in id]
         instance_ids = [id["instanceId"] for id in all_ids if "instanceId" in id]
-        resource_lst = await self.retrieve_multiple(ids=ids, external_ids=external_ids, instance_ids=instance_ids)
+        resource_lst = await self._retrieve_multiple(
+            list_cls=FileMetadataList,
+            resource_cls=FileMetadata,
+            identifiers=IdentifierSequence.load(ids=ids, external_ids=external_ids, instance_ids=instance_ids),
+            ignore_unknown_ids=False,
+        )
         return resource_lst._id_to_item
 
     async def _download_files_to_directory(

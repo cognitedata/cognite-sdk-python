@@ -6,5 +6,5 @@ set -euo pipefail
 mkdir -p .vscode
 cp .devcontainer/vscode.default.settings.json .vscode/settings.json
 
-uv sync --python 3.10 --extra all
+uv sync --python 3.11 --extra all
 uv run pre-commit install

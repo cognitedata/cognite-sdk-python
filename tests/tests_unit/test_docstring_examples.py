@@ -12,6 +12,7 @@ from cognite.client import _cognite_client, config, credentials
 from cognite.client._api import (
     ai,
     assets,
+    data_products,
     data_sets,
     datapoints,
     datapoints_subscriptions,
@@ -20,6 +21,7 @@ from cognite.client._api import (
     events,
     files,
     iam,
+    projects,
     raw,
     relationships,
     sequences,
@@ -103,6 +105,9 @@ class TestDocstringExamples:
     def test_data_sets(self) -> None:
         run_docstring_tests(data_sets)
 
+    def test_data_products(self) -> None:
+        run_docstring_tests(data_products)
+
     def test_events(self) -> None:
         run_docstring_tests(events)
 
@@ -121,6 +126,9 @@ class TestDocstringExamples:
 
     def test_iam(self) -> None:
         run_docstring_tests(iam)
+
+    def test_projects(self) -> None:
+        run_docstring_tests(projects)
 
     @pytest.mark.dsl
     def test_sequences(self) -> None:
@@ -180,6 +188,10 @@ class TestDocstringExamples:
         run_docstring_tests(ai)
         run_docstring_tests(ai.tools)
         run_docstring_tests(ai.tools.documents)
+
+    @pytest.mark.dsl
+    def test_ai_time_series(self) -> None:
+        run_docstring_tests(ai.time_series)
 
     def test_simulators(self) -> None:
         run_docstring_tests(simulators)

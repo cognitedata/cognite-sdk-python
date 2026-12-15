@@ -4,9 +4,7 @@ import typing
 from abc import ABC
 from collections.abc import Iterator
 from enum import auto
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, TypeAlias, cast, get_args, overload
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, Self, TypeAlias, cast, get_args, overload
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

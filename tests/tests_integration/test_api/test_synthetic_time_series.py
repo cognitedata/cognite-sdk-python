@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 from unittest import mock
 
@@ -25,7 +25,7 @@ def test_time_series(cognite_client: CogniteClient) -> dict[int, TimeSeries]:
         to_create = TimeSeriesWriteList([])
         datapoints: list[dict] = []
         size = 100_000
-        start = datetime_to_ms(datetime(2025, 1, 1, tzinfo=timezone.utc))
+        start = datetime_to_ms(datetime(2025, 1, 1, tzinfo=UTC))
         step = 100  # every 100 ms
         stop = start + size * step
         timestamps = np.arange(start, stop, step).tolist()
@@ -96,7 +96,7 @@ class TestSyntheticDatapointsAPI:
     ) -> None:
         query = f"ts{{id:{test_time_series[0].id}}} + ts{{id:{test_time_series[1].id}}}"
         dps = cognite_client.time_series.data.synthetic.query(
-            expressions=query, start=datetime(1920, 1, 1, tzinfo=timezone.utc), end="now", limit=23456
+            expressions=query, start=datetime(1920, 1, 1, tzinfo=UTC), end="now", limit=23456
         )
         assert 23456 == len(dps)
         assert 3 == async_client.time_series.data.synthetic._post.call_count  # type: ignore[attr-defined]
@@ -224,7 +224,7 @@ class TestSyntheticDatapointsAPI:
         for variables in symbolic_vars, string_variables:
             dps1 = cognite_client.time_series.data.synthetic.query(
                 expressions=expression,
-                start=datetime(2017, 1, 1, tzinfo=timezone.utc),
+                start=datetime(2017, 1, 1, tzinfo=UTC),
                 end="now",
                 limit=10,
                 variables=variables,

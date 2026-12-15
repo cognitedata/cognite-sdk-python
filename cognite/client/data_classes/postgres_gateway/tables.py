@@ -3,9 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import Any, Literal, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import (
     CogniteResource,

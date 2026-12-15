@@ -19,6 +19,7 @@ from cognite.client.utils._auxiliary import (
     unpack_items_in_payload,
 )
 from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
+from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._importing import local_import
 from cognite.client.utils._pandas_helpers import to_pandas_timestamp
@@ -40,6 +41,9 @@ class RawRowsAPI(APIClient):
         super().__init__(config, api_version, cognite_client)
         self._CREATE_LIMIT = 5000
         self._LIST_LIMIT = 10000
+        self._data_domain_warning = FeaturePreviewWarning(
+            api_maturity="alpha", sdk_maturity="alpha", feature_name="Data domains for Raw rows", pluralize=True
+        )
 
     def _get_semaphore(self, operation: Literal["read", "write", "delete"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -255,6 +259,7 @@ class RawRowsAPI(APIClient):
         table_name: str,
         row: Sequence[Row] | Sequence[RowWrite] | Row | RowWrite | dict,
         ensure_parent: bool = False,
+        data_domain_external_id: str | None = None,
     ) -> None:
         """`Insert one or more rows into a table <https://api-docs.cognite.com/20230101/tag/Raw/operation/postRows>`_.
 
@@ -263,6 +268,7 @@ class RawRowsAPI(APIClient):
             table_name (str): Name of the table.
             row (Sequence[Row] | Sequence[RowWrite] | Row | RowWrite | dict): The row(s) to insert
             ensure_parent (bool): Create database/table if they don't already exist.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Currently in alpha.
 
         Examples:
 
@@ -285,14 +291,29 @@ class RawRowsAPI(APIClient):
                 ...     "key-2": {"col1": 3, "col2": 4, "col3": "high five"},
                 ... }
                 >>> client.raw.rows.insert("db1", "table1", rows)
+
+            Insert rows, and create the database in a data domain if it does not exist:
+
+                >>> client.raw.rows.insert(
+                ...     "db1", "table1", rows, ensure_parent=True, data_domain_external_id="my-domain"
+                ... )
         """
+        if data_domain_external_id is not None and not ensure_parent:
+            raise ValueError("data_domain_external_id is only allowed with ensure_parent=True")
+        extra_body_fields: dict[str, Any] = {}
+        headers = None
+        if data_domain_external_id is not None:
+            self._data_domain_warning.warn()
+            extra_body_fields["dataDomainExternalId"] = data_domain_external_id
+            headers = self._alpha_version_header()
         url_path = interpolate_and_url_encode(self._RESOURCE_PATH, db_name, table_name)
         tasks = [
             AsyncSDKTask(
                 self._post,
                 url_path=url_path,
-                json={"items": chunk},
+                json={"items": chunk, **extra_body_fields},
                 params={"ensureParent": ensure_parent},
+                headers=headers,
                 semaphore=self._get_semaphore("write"),
             )
             for chunk in self._process_row_input(row)
@@ -309,6 +330,7 @@ class RawRowsAPI(APIClient):
         dataframe: pd.DataFrame,
         ensure_parent: bool = False,
         dropna: bool = True,
+        data_domain_external_id: str | None = None,
     ) -> None:
         """`Insert pandas dataframe into a table <https://api-docs.cognite.com/20230101/tag/Raw/operation/postRows>`_.
 
@@ -320,6 +342,7 @@ class RawRowsAPI(APIClient):
             dataframe (pd.DataFrame): The dataframe to insert. Index will be used as row keys.
             ensure_parent (bool): Create database/table if they don't already exist.
             dropna (bool): Remove NaNs (but keep None's in dtype=object columns) before inserting. Done individually per column. Default: True
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. Only allowed with `ensure_parent=True`. See `insert`. Currently in alpha.
 
         Examples:
 
@@ -341,7 +364,13 @@ class RawRowsAPI(APIClient):
             raise ValueError(f"Dataframe columns are not unique: {sorted(find_duplicates(dataframe.columns))}")
 
         rows = self._df_to_rows_skip_nans(dataframe) if dropna else dataframe.to_dict(orient="index")
-        await self.insert(db_name=db_name, table_name=table_name, row=rows, ensure_parent=ensure_parent)
+        await self.insert(
+            db_name=db_name,
+            table_name=table_name,
+            row=rows,
+            ensure_parent=ensure_parent,
+            data_domain_external_id=data_domain_external_id,
+        )
 
     @staticmethod
     def _df_to_rows_skip_nans(df: pd.DataFrame) -> dict[str, dict[str, Any]]:

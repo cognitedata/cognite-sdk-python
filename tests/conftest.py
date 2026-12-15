@@ -42,7 +42,7 @@ def require_semaphore_on_every_request(request: pytest.FixtureRequest, monkeypat
     original = AsyncHTTPClientWithRetry._with_retry
 
     async def strict(
-        self: AsyncHTTPClientWithRetry, coro_factory: Any, *, url: str, headers: Any, semaphore: Any
+        self: AsyncHTTPClientWithRetry, coro_factory: Any, *, url: str, headers: Any, semaphore: Any, **kwargs: Any
     ) -> Any:
         if semaphore is None:
             pytest.fail(
@@ -52,7 +52,7 @@ def require_semaphore_on_every_request(request: pytest.FixtureRequest, monkeypat
                 "If this call legitimately holds the semaphore at a higher level, mark the test "
                 f"with @pytest.mark.{ALLOW_NO_SEMAPHORE_MARKER}('<reason>')."
             )
-        return await original(self, coro_factory, url=url, headers=headers, semaphore=semaphore)
+        return await original(self, coro_factory, url=url, headers=headers, semaphore=semaphore, **kwargs)
 
     monkeypatch.setattr(AsyncHTTPClientWithRetry, "_with_retry", strict)
 
@@ -136,9 +136,12 @@ def shuffle_test_modules(items: list[pytest.Item]) -> None:
     default, every runner hits the exact same Cognite CDF endpoints simultaneously, causing high peak
     traffic, increasing the chance for rate-limit errors on shared resources.
 
+    Note: by default only a single matrix cell runs the integration tests on PRs (see build.yml), so this
+    mostly matters for release-please PRs and manual full-matrix runs, where all cells hit CDF at once.
+
     How this function works:
     - Deterministic per matrix job: Generates a seed based on GITHUB_RUN_ID, GITHUB_JOB,
-      RUNNER_OS, and the Python version. This forces each matrix runner (e.g., Linux 3.10
+      RUNNER_OS, and the Python version. This forces each matrix runner (e.g., Linux 3.11
       and Windows 3.14) to run test files in a completely different order.
     - xdist-safe: All 8 workers inside the SAME matrix runner calculate the exact same
       seed, preserving `--dist loadscope` scheduling efficiency.

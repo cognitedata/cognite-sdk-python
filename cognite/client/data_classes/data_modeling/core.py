@@ -1,9 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC
-from typing import Any, Literal
-
-from typing_extensions import Self
+from typing import Any, Literal, Self
 
 from cognite.client.data_classes._base import (
     CogniteResource,

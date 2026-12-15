@@ -108,7 +108,11 @@ def seed_simulator_integration(
     async_client: AsyncCogniteClient,
     seed_simulator: None,
     seed_resource_names: ResourceNames,
-) -> None:
+) -> int:
+    """Returns the timestamp used for the seeded heartbeat and log entry.
+
+    The fixture is session-scoped, so tests must compare against this value rather than the current time.
+    """
     log_id = None
     timestamp = int(time.time() * 1000)
     simulator_integrations = cognite_client.simulators.integrations.list(limit=None)
@@ -151,11 +155,12 @@ def seed_simulator_integration(
                 ],
             )
         )
+    return timestamp
 
 
 @pytest.fixture(scope="session")
 def seed_simulator_models(
-    cognite_client: CogniteClient, seed_simulator_integration: None, seed_resource_names: ResourceNames
+    cognite_client: CogniteClient, seed_simulator_integration: int, seed_resource_names: ResourceNames
 ) -> Iterator[SimulatorModel]:
     model_unique_external_id = seed_resource_names.simulator_model_external_id
     models = cognite_client.simulators.models.list(limit=None)

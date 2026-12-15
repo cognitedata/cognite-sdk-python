@@ -4,7 +4,7 @@ import contextlib
 import json
 import math
 import time
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any, ClassVar, Literal, cast
 
 import pytest
@@ -1192,7 +1192,7 @@ class TestInstancesAPI:
             int64=1,
             # Replacing microseconds with 0 to avoid comparison issues in the asserting below
             # as server only stores milliseconds
-            timestamp=datetime.now(timezone.utc).replace(microsecond=0),
+            timestamp=datetime.now(UTC).replace(microsecond=0),
             date=date.today(),
             json={"key": "value", "nested": {"key": "value"}},
             direct=DirectRelationReference(space, external_id),
@@ -1226,7 +1226,7 @@ class TestInstancesAPI:
             int32=[1],
             int64=[1],
             # Replacing microseconds with 0 to avoid comparison issues in the asserting below
-            timestamp=[datetime.now(timezone.utc).replace(microsecond=0)],
+            timestamp=[datetime.now(UTC).replace(microsecond=0)],
             date=[date.today()],
             json=[{"key": "value", "nested": {"key": "value"}}],
             direct=[DirectRelationReference(space, external_id)],

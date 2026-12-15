@@ -4,9 +4,7 @@ import warnings
 from abc import ABC, abstractmethod
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, NoReturn, TypeAlias, cast, final
-
-from typing_extensions import Self
+from typing import Any, Literal, NoReturn, Self, TypeAlias, cast, final
 
 from cognite.client.data_classes._base import EnumProperty
 from cognite.client.data_classes.data_modeling.data_types import DirectRelationReference

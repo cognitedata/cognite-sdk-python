@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import time
-
 import pytest
 
 from cognite.client import CogniteClient
@@ -15,7 +13,9 @@ class TestSimulatorIntegrations:
 
         assert len(integrations) > 0
 
-    def test_filter_integrations(self, cognite_client: CogniteClient, seed_resource_names: ResourceNames) -> None:
+    def test_filter_integrations(
+        self, cognite_client: CogniteClient, seed_resource_names: ResourceNames, seed_simulator_integration: int
+    ) -> None:
         for integration in cognite_client.simulators.integrations(active=True):
             assert integration.active is True
 
@@ -37,7 +37,9 @@ class TestSimulatorIntegrations:
         log = cognite_client.simulators.logs.retrieve(ids=item.log_id)
         assert log is not None
         assert log.data is not None
-        assert log.data[0].timestamp is not None
-        assert log.data[0].message == "Testing logs update for simulator integration"
-        assert log.data[0].timestamp > int(time.time() * 1000) - 30000  # updated less than 30 seconds ago
-        assert log.data[0].severity == "Debug"
+        # The seed fixture is session-scoped, so it may have run long before this test: look up the exact entry it
+        # wrote instead of comparing against the current time. Other workers/CI jobs append to the same log too.
+        seeded_entry = next((d for d in log.data if d.timestamp == seed_simulator_integration), None)
+        assert seeded_entry is not None, "log entry written by the seed_simulator_integration fixture not found"
+        assert seeded_entry.message == "Testing logs update for simulator integration"
+        assert seeded_entry.severity == "Debug"

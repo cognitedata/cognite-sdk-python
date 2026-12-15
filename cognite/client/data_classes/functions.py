@@ -2,9 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from abc import ABC
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, Protocol, TypeAlias
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, Protocol, Self, TypeAlias
 
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client.data_classes._base import (
@@ -27,7 +25,7 @@ from cognite.client.utils._time import ms_to_datetime
 if TYPE_CHECKING:
     from cognite.client import CogniteClient
 
-RunTime: TypeAlias = Literal["py310", "py311", "py312", "py313", "py314"]
+RunTime: TypeAlias = Literal["py311", "py312", "py313", "py314"]
 FunctionStatus: TypeAlias = Literal["Queued", "Deploying", "Ready", "Failed"]
 HANDLER_FILE_NAME = "handler.py"
 
@@ -100,7 +98,7 @@ class FunctionCore(WriteableCogniteResourceWithClientRef["FunctionWrite"], ABC):
         env_vars (dict[str, str] | None): User specified environment variables on the function ((key, value) pairs).
         cpu (float | None): Number of CPU cores per function. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
         memory (float | None): Memory per function measured in GB. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
-        runtime (RunTime | None): Runtime of the function. Allowed values are ["py310", "py311", "py312", "py313", "py314"]. The runtime "py314" resolves to the latest version of the Python 3.14 series.
+        runtime (RunTime | None): Runtime of the function. Allowed values are ["py311", "py312", "py313", "py314"]. The runtime "py314" resolves to the latest version of the Python 3.14 series.
         metadata (dict[str, str] | None): Metadata associated with a function as a set of key:value pairs.
     """
 
@@ -154,7 +152,7 @@ class Function(FunctionCore):
         env_vars (dict[str, str] | None): User specified environment variables on the function ((key, value) pairs).
         cpu (float | None): Number of CPU cores per function. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
         memory (float | None): Memory per function measured in GB. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
-        runtime (RunTime | None): Runtime of the function. Allowed values are ["py310", "py311", "py312", "py313", "py314"]. The runtime "py314" resolves to the latest version of the Python 3.14 series.
+        runtime (RunTime | None): Runtime of the function. Allowed values are ["py311", "py312", "py313", "py314"]. The runtime "py314" resolves to the latest version of the Python 3.14 series.
         runtime_version (str | None): The complete specification of the function runtime with major, minor and patch version numbers.
         metadata (dict[str, str] | None): Metadata associated with a function as a set of key:value pairs.
         error (dict | None): Dictionary with keys "message" and "trace", which is populated if deployment fails.
@@ -270,7 +268,7 @@ class Function(FunctionCore):
         """List all calls to this function.
 
         Args:
-            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout"].
+            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout", "ConcurrencyLimitExceeded"].
             schedule_id (int | None): Schedule id from which the call belongs (if any).
             start_time (dict[str, int] | None): Start time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
             end_time (dict[str, int] | None): End time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
@@ -369,7 +367,7 @@ class FunctionWrite(FunctionCore):
         env_vars (dict[str, str] | None): User specified environment variables on the function ((key, value) pairs).
         cpu (float | None): Number of CPU cores per function. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
         memory (float | None): Memory per function measured in GB. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
-        runtime (RunTime | None): Runtime of the function. Allowed values are ["py310", "py311", "py312", "py313", "py314"]. The runtime "py314" resolves to the latest version of the Python 3.14 series.
+        runtime (RunTime | None): Runtime of the function. Allowed values are ["py311", "py312", "py313", "py314"]. The runtime "py314" resolves to the latest version of the Python 3.14 series.
         metadata (dict[str, str] | None): Metadata associated with a function as a set of key:value pairs.
         index_url (str | None): Specify a different python package index, allowing for packages published in private repositories. Supports basic HTTP authentication as described in pip basic authentication. See the documentation for additional information related to the security risks of using this option.
         extra_index_urls (list[str] | None): Extra package index URLs to use when building the function, allowing for packages published in private repositories. Supports basic HTTP authentication as described in pip basic authentication. See the documentation for additional information related to the security risks of using this option.
@@ -679,7 +677,7 @@ class FunctionCall(CogniteResourceWithClientRef):
     Args:
         id (int): A server-generated ID for the object.
         start_time (int): Start time of the call, measured in number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
-        status (str): Status of the function call ("Running", "Completed" or "Failed").
+        status (str): Status of the function call ("Running", "Completed", "Failed", "Timeout" or "ConcurrencyLimitExceeded").
         function_id (int): No description.
         end_time (int | None): End time of the call, measured in number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
         scheduled_time (int | None): Scheduled time of the call, measured in number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
@@ -790,7 +788,7 @@ class FunctionCallLogEntry(CogniteResource):
     """A log entry for a function call.
 
     Args:
-        message (str): Single line from stdout / stderr.
+        message (str): Single line from stdout / stderr. Empty for blank lines, which the API returns without a message.
         timestamp (int | None): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
     """
 
@@ -804,7 +802,7 @@ class FunctionCallLogEntry(CogniteResource):
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
-        return cls(timestamp=resource.get("timestamp"), message=resource["message"])
+        return cls(timestamp=resource.get("timestamp"), message=resource.get("message") or "")
 
     def _format(self, with_timestamps: bool = False) -> str:
         ts = ""

@@ -4,9 +4,7 @@ import itertools
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, Literal, NoReturn, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NoReturn, Self, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
@@ -192,7 +190,7 @@ class EventHubSource(Source):
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
         host (str): URL of the event hub consumer endpoint.
         event_hub_name (str): Name of the event hub
-        key_name (str): The name of the Event Hub key to use.
+        key_name (str | None): The name of the Event Hub key to use. Not returned for sources using `clientCredentials` authentication.
         created_time (int): No description.
         last_updated_time (int): No description.
         consumer_group (str | None): The event hub consumer group to use. Microsoft recommends having a distinct consumer group for each application consuming data from event hub. If left out, this uses the default consumer group.
@@ -205,7 +203,7 @@ class EventHubSource(Source):
         external_id: str,
         host: str,
         event_hub_name: str,
-        key_name: str,
+        key_name: str | None,
         created_time: int,
         last_updated_time: int,
         consumer_group: str | None = None,
@@ -227,7 +225,7 @@ class EventHubSource(Source):
             external_id=resource["externalId"],
             host=resource["host"],
             event_hub_name=resource["eventHubName"],
-            key_name=resource["keyName"],
+            key_name=resource.get("keyName"),
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
             consumer_group=resource.get("consumerGroup"),
@@ -918,7 +916,7 @@ class RESTClientCredentialsAuthenticationWrite(AuthenticationWrite):
     client_id: str
     client_secret: str = field(repr=False)
     token_url: str
-    scopes: str
+    scopes: str | None
     default_expires_in: str | None
 
     @classmethod
@@ -927,7 +925,7 @@ class RESTClientCredentialsAuthenticationWrite(AuthenticationWrite):
             client_id=resource["clientId"],
             client_secret=resource["clientSecret"],
             token_url=resource["tokenUrl"],
-            scopes=resource["scopes"],
+            scopes=resource.get("scopes"),
             default_expires_in=resource.get("defaultExpiresIn"),
         )
 
@@ -1027,7 +1025,7 @@ class RESTClientCredentialsAuthentication(Authentication):
     _type = "clientCredentials"
     client_id: str
     tokenUrl: str
-    scopes: str
+    scopes: str | None
     defaultExpiresIn: str | None
 
     @classmethod
@@ -1035,7 +1033,7 @@ class RESTClientCredentialsAuthentication(Authentication):
         return cls(
             client_id=resource["clientId"],
             tokenUrl=resource["tokenUrl"],
-            scopes=resource["scopes"],
+            scopes=resource.get("scopes"),
             defaultExpiresIn=resource.get("defaultExpiresIn"),
         )
 

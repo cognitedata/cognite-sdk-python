@@ -4,7 +4,7 @@ inputs:
   python_version:
     description: 'Python version to set up'
     required: false
-    default: "3.10"
+    default: "3.11"
   extra:
     description: 'Optional dependency extra to install, for example pandas or all'
     required: false

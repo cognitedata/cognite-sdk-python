@@ -15,12 +15,11 @@ from typing import (
     TYPE_CHECKING,
     Any,
     Literal,
+    Self,
     TextIO,
     TypeAlias,
     cast,
 )
-
-from typing_extensions import Self
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

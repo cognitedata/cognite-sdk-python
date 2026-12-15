@@ -1,6 +1,5 @@
+import tomllib
 from pathlib import Path
-
-import toml
 
 from cognite.client import __version__
 
@@ -8,8 +7,8 @@ CWD = Path.cwd()
 
 
 def pyproj_version_matches() -> str | None:
-    with (CWD / "pyproject.toml").open() as fh:
-        version_in_pyproject = toml.load(fh)["project"]["version"]
+    with (CWD / "pyproject.toml").open("rb") as fh:
+        version_in_pyproject = tomllib.load(fh)["project"]["version"]
 
     if __version__ != version_in_pyproject:
         return (

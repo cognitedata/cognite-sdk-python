@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from abc import ABC
 from dataclasses import dataclass, field
-from typing import Any, ClassVar, NoReturn
-
-from typing_extensions import Self
+from typing import Any, ClassVar, NoReturn, Self
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,

@@ -104,6 +104,7 @@ Contents
    cognite_client
    extensions_and_optional_dependencies
    identity_and_access_management
+   projects
 
 .. toctree::
    :maxdepth: 1
@@ -122,6 +123,7 @@ Contents
    data_modeling/aggregates
    data_modeling/graphql
    data_modeling/core_data_model
+   data_products
 
 .. toctree::
    :maxdepth: 1

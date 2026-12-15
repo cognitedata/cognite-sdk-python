@@ -43,6 +43,11 @@ if TYPE_CHECKING:
 def all_acls() -> Iterator[dict[str, Any]]:
     yield from [
         {"agentsAcl": {"actions": ["READ", "WRITE", "RUN"], "scope": {"all": {}}}},
+        {"agentsProjectConfigAcl": {"actions": ["WRITE"], "scope": {"all": {}}}},
+        {"integrationActionsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
+        {"integrationsAcl": {"actions": ["READ", "USE"], "scope": {"externalIdScope": {"externalIds": ["my-integ"]}}}},
+        {"integrationConfigsAcl": {"actions": ["READ"], "scope": {"dataDomainScope": {"externalIds": ["my-domain"]}}}},
+        {"limitsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
         {"annotationsAcl": {"actions": ["WRITE", "READ", "SUGGEST", "REVIEW"], "scope": {"all": {}}}},
         {"assetsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
         {"assetsAcl": {"actions": ["READ", "WRITE"], "scope": {"datasetScope": {"ids": ["372"]}}}},
@@ -290,6 +295,18 @@ class TestCapabilities:
             },
             {"integrationsAcl": {"actions": ["READ", "WRITE", "USE"], "scope": {"all": {}}}},
             {"integrationConfigsAcl": {"actions": ["READ", "WRITE"], "scope": {"all": {}}}},
+            {
+                "integrationsAcl": {
+                    "actions": ["READ", "USE"],
+                    "scope": {"externalIdScope": {"externalIds": ["my-integ", "other-integ"]}},
+                }
+            },
+            {
+                "integrationConfigsAcl": {
+                    "actions": ["READ"],
+                    "scope": {"dataDomainScope": {"externalIds": ["my-domain", "other-domain"]}},
+                }
+            },
         ],
     )
     def test_load_dump(self, raw: dict[str, Any]) -> None:
@@ -655,6 +672,22 @@ class TestIAMCompareCapabilities:
             proj_capabs_list, [capability], project="do-es-nt-ex-is-ts"
         )
         assert missing_acls == [capability]
+
+    @pytest.mark.parametrize(
+        "desired_scope, is_missing",
+        [
+            (IntegrationsAcl.Scope.ExternalId(["a"]), False),
+            (IntegrationsAcl.Scope.ExternalId(["a", "b"]), False),
+            (IntegrationsAcl.Scope.ExternalId(["a", "c"]), True),
+            (IntegrationsAcl.Scope.DataDomain(["a"]), True),  # same ids, but a different kind of scope
+        ],
+    )
+    def test_external_id_and_data_domain_scopes(
+        self, cognite_client: CogniteClient, desired_scope: Any, is_missing: bool
+    ) -> None:
+        existing = IntegrationsAcl([IntegrationsAcl.Action.Read], IntegrationsAcl.Scope.ExternalId(["a", "b"]))
+        desired = IntegrationsAcl([IntegrationsAcl.Action.Read], desired_scope)
+        assert bool(cognite_client.iam.compare_capabilities([existing], [desired])) is is_missing
 
     def test_partly_missing_capabilities(
         self, cognite_client: CogniteClient, proj_capabs_list: ProjectCapabilityList, project_name: str

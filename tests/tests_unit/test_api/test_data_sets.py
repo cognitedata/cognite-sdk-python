@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -66,7 +66,7 @@ class TestDataset:
         assert isinstance(res, DataSetList)
         assert [example_data_set] == res.dump(camel_case=True)
 
-    @pytest.mark.parametrize("min_time", [20, datetime.fromtimestamp(20 / 1000, timezone.utc)])
+    @pytest.mark.parametrize("min_time", [20, datetime.fromtimestamp(20 / 1000, UTC)])
     def test_list_with_timestamp_range(
         self, cognite_client: CogniteClient, mock_ds_response: HTTPXMock, min_time: int | datetime
     ) -> None:

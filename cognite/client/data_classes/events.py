@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from enum import auto
-from typing import Any, Literal, TypeAlias
-
-from typing_extensions import Self
+from typing import Any, Literal, Self, TypeAlias
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

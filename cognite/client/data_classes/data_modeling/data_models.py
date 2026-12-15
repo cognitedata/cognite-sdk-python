@@ -3,9 +3,7 @@ from __future__ import annotations
 from abc import ABC
 from collections.abc import Sequence
 from operator import attrgetter
-from typing import Any, Generic, Literal, TypeVar, cast
-
-from typing_extensions import Self
+from typing import Any, Generic, Literal, Self, TypeVar, cast
 
 from cognite.client.data_classes._base import (
     CogniteFilter,

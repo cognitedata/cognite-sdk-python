@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -20,7 +20,7 @@ from cognite.client.data_classes.data_modeling.cdm import v1 as cdm
 from cognite.client.utils._time import datetime_to_ms_iso_timestamp
 
 DATA_SPACE = "python_sdk_core_v1_test_space"
-TODAY = datetime.now(timezone.utc)
+TODAY = datetime.now(UTC)
 TODAY_STR = datetime_to_ms_iso_timestamp(TODAY)
 YESTERDAY = TODAY - timedelta(days=1)
 YESTERDAY_STR = datetime_to_ms_iso_timestamp(YESTERDAY)

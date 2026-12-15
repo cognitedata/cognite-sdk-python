@@ -4,9 +4,7 @@ import logging
 from abc import ABC
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass
-from typing import Any, ClassVar, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import CogniteResource, UnknownCogniteResource
 from cognite.client.data_classes.data_modeling.ids import ContainerId, NodeId

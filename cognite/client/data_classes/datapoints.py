@@ -7,15 +7,13 @@ import math
 from abc import abstractmethod
 from collections import ChainMap, defaultdict
 from collections.abc import Iterator, MutableSequence, Sequence, Sized
-from dataclasses import InitVar, dataclass, fields
+from dataclasses import InitVar, dataclass, field, fields
 from enum import IntEnum
 from functools import cached_property, partial
 from itertools import zip_longest
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, TypeAlias, TypeVar, overload
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, NoReturn, Self, TypeAlias, TypeVar, overload
 from zoneinfo import ZoneInfo
-
-from typing_extensions import Self
 
 from cognite.client._constants import NUMPY_IS_AVAILABLE
 from cognite.client.data_classes._base import (
@@ -27,6 +25,7 @@ from cognite.client.data_classes._base import (
 from cognite.client.data_classes.data_modeling import NodeId
 from cognite.client.data_classes.datapoint_aggregates import (
     _INT_AGGREGATES_CAMEL,
+    _STRING_VALUED_AGGS_CAMEL,
     ALL_SORTED_DP_AGGS,
     Aggregate,
 )
@@ -53,8 +52,10 @@ from cognite.client.utils._time import (
     convert_and_isoformat_timestamp,
     convert_timezone_to_str,
     datetime_to_ms,
+    granularity_to_ms,
     ms_to_datetime,
     parse_str_timezone,
+    split_granularity_into_quantity_and_normalized_unit,
     timestamp_to_ms,
 )
 from cognite.client.utils.useful_types import is_sequence_not_str
@@ -269,12 +270,6 @@ class StateDatapointsInsert:
                 StateDatapointWrite.load(dp).dump(camel_case=camel_case) for dp in self._to_datapoint_writes()
             ],
         }
-
-    def _to_proto_dict(self) -> dict[str, Any]:
-        # Dumps the data in a shape that the protobuf constructor expects for DataPointInsertionItem
-        dumped = self.dump(camel_case=True)
-        dumped["stateDatapoints"] = {"datapoints": dumped.pop("datapoints")}
-        return dumped
 
     @staticmethod
     def _verify_consistent_lengths(
@@ -554,6 +549,39 @@ def _load_state_only_aggregate_entries(
     return [val if isinstance(val, state_cls) else state_cls._load(val) for val in values]  # type: ignore [arg-type]
 
 
+@dataclass(frozen=True)
+class GapFillOptions:
+    """Options for `gap filling <https://docs.cognite.com/dev/concepts/aggregation/gap_filling>`_ in aggregate datapoints queries.
+
+    Args:
+        limit (str): The maximum gap between raw datapoints to interpolate across. The last datapoint is also extrapolated forward this long. Uses the granularity format, e.g. '30m' or '6h', but not month-based units. Must be greater than or equal to the granularity.
+    """
+
+    limit: str
+    _api_limit: str = field(init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.limit, str):
+            raise TypeError(f"Expected `limit` to be of type `str`, not {type(self.limit)}")
+        try:
+            quantity, unit = split_granularity_into_quantity_and_normalized_unit(self.limit)
+        except ValueError:
+            raise ValueError(
+                f"Invalid `limit` format: `{self.limit}`. Must be on format <quantity><unit>, e.g. 30m, 6h or 1d."
+            ) from None
+        if unit == "mo":
+            raise ValueError("`limit` does not support month-based units (month, quarter or year).")
+        # We accept more formats than the API, e.g. weeks, so we store the normalized limit to send:
+        object.__setattr__(self, "_api_limit", f"{quantity}{unit}")
+
+    @property
+    def limit_ms(self) -> int:
+        return granularity_to_ms(self._api_limit)
+
+    def dump(self) -> dict[str, Any]:
+        return {"limit": self._api_limit}
+
+
 @dataclass
 class DatapointsQuery:
     """Represent a user request for datapoints for a single time series"""
@@ -574,6 +602,7 @@ class DatapointsQuery:
             "include_status": False,
             "ignore_bad_datapoints": True,
             "treat_uncertain_as_bad": True,
+            "fill": None,
         }
     )
     id: InitVar[int | None] = None
@@ -592,6 +621,7 @@ class DatapointsQuery:
     include_status: bool = _NOT_SET  # type: ignore [assignment]
     ignore_bad_datapoints: bool = _NOT_SET  # type: ignore [assignment]
     treat_uncertain_as_bad: bool = _NOT_SET  # type: ignore [assignment]
+    fill: GapFillOptions | None = _NOT_SET  # type: ignore [assignment]
 
     def __post_init__(
         self, id: int | None, external_id: str | None, instance_id: NodeId | tuple[str, str] | None
@@ -696,7 +726,7 @@ class DatapointsQuery:
         return min(self.limit, self.max_query_limit)
 
     def __repr__(self) -> str:
-        return json.dumps(self.dump(), indent=4)
+        return json.dumps(self.dump(), indent=4, default=str)
 
     def dump(self) -> dict[str, Any]:
         # We need to dump only those fields specifically passed by the user:
@@ -710,33 +740,6 @@ class DatapointsQuery:
         from cognite.client._api.datapoint_tasks import get_task_orchestrator
 
         return get_task_orchestrator(self)
-
-    def to_payload_item(self) -> dict[str, Any]:
-        payload = {
-            **self.identifier.as_dict(),
-            "start": self.start,
-            "end": self.end,
-            "limit": self.capped_limit,
-        }
-        if self.target_unit is not None:
-            payload["targetUnit"] = self.target_unit
-        elif self.target_unit_system is not None:
-            payload["targetUnitSystem"] = self.target_unit_system
-
-        if self.ignore_bad_datapoints is False:
-            payload["ignoreBadDataPoints"] = self.ignore_bad_datapoints
-        if self.treat_uncertain_as_bad is False:
-            payload["treatUncertainAsBad"] = self.treat_uncertain_as_bad
-        if self.timezone:
-            payload["timeZone"] = self.timezone
-        if self.is_raw_query:
-            if self.include_outside_points is True:
-                payload["includeOutsidePoints"] = self.include_outside_points
-            if self.include_status is True:
-                payload["includeStatus"] = self.include_status
-        else:
-            payload.update(aggregates=self.aggs_camel_case, granularity=self.granularity)
-        return payload
 
 
 @dataclass(frozen=True)
@@ -795,8 +798,8 @@ class Datapoint(CogniteResource):
         min_datapoint (MinDatapoint | MinDatapointWithStatus | None): Objects with the minimum values and their timestamps in the aggregate intervals, optionally including status codes and symbols.
         count (int | None): The number of raw datapoints in the aggregate interval.
         sum (float | None): The sum of the raw datapoints in the aggregate interval.
-        interpolation (float | None): The interpolated value at the beginning of the aggregate interval.
-        step_interpolation (float | None): The interpolated value at the beginning of the aggregate interval using stepwise interpretation.
+        interpolation (float | str | None): The interpolated value at the beginning of the aggregate interval. For string time series, this is a string.
+        step_interpolation (float | str | None): The interpolated value at the beginning of the aggregate interval using stepwise interpretation. For string time series, this is a string.
         continuous_variance (float | None): The variance of the interpolated underlying function.
         discrete_variance (float | None): The variance of the datapoint values.
         total_variation (float | None): The total variation of the interpolated underlying function.
@@ -827,8 +830,8 @@ class Datapoint(CogniteResource):
         min_datapoint: MinDatapoint | MinDatapointWithStatus | None = None,
         count: int | None = None,
         sum: float | None = None,
-        interpolation: float | None = None,
-        step_interpolation: float | None = None,
+        interpolation: float | str | None = None,
+        step_interpolation: float | str | None = None,
         continuous_variance: float | None = None,
         discrete_variance: float | None = None,
         total_variation: float | None = None,
@@ -1021,8 +1024,8 @@ class DatapointsArray(CogniteResource):
         min_datapoint: NumpyObjArray | None = None,
         count: NumpyInt64Array | None = None,
         sum: NumpyFloat64Array | None = None,
-        interpolation: NumpyFloat64Array | None = None,
-        step_interpolation: NumpyFloat64Array | None = None,
+        interpolation: NumpyFloat64Array | NumpyObjArray | None = None,
+        step_interpolation: NumpyFloat64Array | NumpyObjArray | None = None,
         continuous_variance: NumpyFloat64Array | None = None,
         discrete_variance: NumpyFloat64Array | None = None,
         total_variation: NumpyFloat64Array | None = None,
@@ -1128,6 +1131,9 @@ class DatapointsArray(CogniteResource):
                     array_by_attr[attr] = np.array(values, dtype="datetime64[ms]").astype("datetime64[ns]")
                 elif attr in _INT_AGGREGATES_CAMEL:
                     array_by_attr[attr] = np.array(values, dtype=np.int64)
+                elif dps_dct["isString"] and (attr == "value" or attr in _STRING_VALUED_AGGS_CAMEL):
+                    # Must not try float first, since e.g. "123" or "nan" would silently be converted:
+                    array_by_attr[attr] = np.array(values, dtype=np.object_)
                 else:
                     try:
                         array_by_attr[attr] = np.array(values, dtype=np.float64)
@@ -1414,8 +1420,8 @@ class Datapoints(CogniteResource):
         min_datapoint (list[MinDatapoint] | list[MinDatapointWithStatus] | None): Objects with the minimum values and their timestamps in the aggregate intervals, optionally including status codes and symbols.
         count (list[int] | None): The number of raw datapoints per aggregate interval.
         sum (list[float] | None): The sum of the raw datapoints per aggregate interval.
-        interpolation (list[float] | None): The interpolated values at the beginning of each the aggregate interval.
-        step_interpolation (list[float] | None): The interpolated values at the beginning of each the aggregate interval using stepwise interpretation.
+        interpolation (list[float] | list[str] | None): The interpolated values at the beginning of each the aggregate interval. For string time series, these are strings.
+        step_interpolation (list[float] | list[str] | None): The interpolated values at the beginning of each the aggregate interval using stepwise interpretation. For string time series, these are strings.
         continuous_variance (list[float] | None): The variance of the interpolated underlying function.
         discrete_variance (list[float] | None): The variance of the datapoint values.
         total_variation (list[float] | None): The total variation of the interpolated underlying function.
@@ -1455,8 +1461,8 @@ class Datapoints(CogniteResource):
         min_datapoint: list[MinDatapoint] | list[MinDatapointWithStatus] | None = None,
         count: list[int] | None = None,
         sum: list[float] | None = None,
-        interpolation: list[float] | None = None,
-        step_interpolation: list[float] | None = None,
+        interpolation: list[float] | list[str] | None = None,
+        step_interpolation: list[float] | list[str] | None = None,
         continuous_variance: list[float] | None = None,
         discrete_variance: list[float] | None = None,
         total_variation: list[float] | None = None,

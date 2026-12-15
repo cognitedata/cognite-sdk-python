@@ -47,9 +47,11 @@ class Config:
     temperature: float
     max_tokens: int
 
+
 def load_config(path: Path) -> Config:
     data = json.loads(path.read_text())
     return Config(**data)
+
 
 # Bad - untyped dictionary
 def load_config(path: Path) -> dict[str, Any]:
@@ -97,7 +99,7 @@ if TYPE_CHECKING:
 def validate_data_modeling_identifier(space: str | None, external_id: str | None = None) -> None:
     if space and space in {"space", "cdf", "dms", "pg3", "shared", "system", "node", "edge"}:
         raise ValueError(f"The space ID: {space!r} is reserved. Please use another ID.")
-    if external_id and external_id in { "space", "externalId", "createdTime", "lastUpdatedTime", "deletedTime"}:
+    if external_id and external_id in {"space", "externalId", "createdTime", "lastUpdatedTime", "deletedTime"}:
         raise ValueError(f"The external ID: {external_id!r} is reserved. Please use another ID.")
 ```
 

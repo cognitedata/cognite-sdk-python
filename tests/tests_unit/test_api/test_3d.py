@@ -241,13 +241,6 @@ def mock_3d_model_revision_node_response(
         is_optional=True,
     )
     httpx2_mock.add_response(
-        method="GET",
-        url=get_url(async_client.three_d, "/3d/models/1/revisions/1/nodes?nodeId=&limit=10"),
-        status_code=200,
-        json=response_body,
-        is_optional=True,
-    )
-    httpx2_mock.add_response(
         method="POST",
         url=get_url(async_client.three_d, "/3d/models/1/revisions/1/nodes/list"),
         status_code=200,
@@ -256,7 +249,7 @@ def mock_3d_model_revision_node_response(
     )
     httpx2_mock.add_response(
         method="GET",
-        url=get_url(async_client.three_d, "/3d/models/1/revisions/1/nodes/ancestors"),
+        url=get_url(async_client.three_d, "/3d/models/1/revisions/1/nodes/5/ancestors?limit=10"),
         status_code=200,
         json=response_body,
         is_optional=True,
@@ -388,7 +381,7 @@ class Test3DModelRevisions:
         mock_3d_model_revision_node_response: HTTPXMock,
         expected_items3: list[dict[str, Any]],
     ) -> None:
-        res = cognite_client.three_d.revisions.list_ancestor_nodes(model_id=1, revision_id=1, node_id=None, limit=10)
+        res = cognite_client.three_d.revisions.list_ancestor_nodes(model_id=1, revision_id=1, node_id=5, limit=10)
         assert isinstance(res, ThreeDNodeList)
         assert expected_items3 == res.dump(camel_case=True)
 

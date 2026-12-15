@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Collection, Sequence
 from datetime import datetime
-from typing import Any, Literal
-
-from typing_extensions import Self
+from typing import Any, Literal, Self
 
 from cognite.client.data_classes._base import CogniteFilter, CogniteResource, UnknownCogniteResource
 from cognite.client.utils._time import timestamp_to_ms

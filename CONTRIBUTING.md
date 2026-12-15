@@ -9,7 +9,7 @@ git clone https://github.com/cognitedata/cognite-sdk-python
 cd cognite-sdk-python
 ```
 
-We use [uv](https://docs.astral.sh/uv/) for dependency and virtual environment management. Python 3.10 or newer is required. Install uv from the [installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+We use [uv](https://docs.astral.sh/uv/) for dependency and virtual environment management. Python 3.11 or newer is required. Install uv from the [installation guide](https://docs.astral.sh/uv/getting-started/installation/).
 
 Install dependencies, including the `all` extra and the default `dev` and `docs` groups:
 

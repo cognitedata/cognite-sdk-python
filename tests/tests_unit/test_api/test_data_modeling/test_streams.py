@@ -11,6 +11,7 @@ from cognite.client.data_classes.data_modeling.streams import (
     Stream,
     StreamList,
     StreamTemplate,
+    StreamTemplateInfoList,
     StreamWrite,
     StreamWriteSettings,
 )
@@ -66,6 +67,51 @@ class TestStreamsAPI:
         out = cognite_client.data_modeling.streams.list()
         assert isinstance(out, StreamList)
         assert out[0].external_id == "st1"
+        assert out[0].settings.limits.max_unique_properties_with_data is None
+        assert out.dump() == stream_list_response["items"]
+        (request,) = httpx2_mock.get_requests()
+        assert request.headers["cdf-version"] == "20230101"
+
+    def test_templates_list_parses_items(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        streams_base_url: str,
+    ) -> None:
+        response = {
+            "items": [
+                {
+                    "name": "ImmutableTestStream",
+                    "type": "Immutable",
+                    "maxStreams": {"provisioned": 2},
+                    "settings": {
+                        "limits": {
+                            "maxRecordsTotal": {
+                                "type": "fixed",
+                                "name": "Maximum total number of records",
+                                "value": 1000,
+                            },
+                        },
+                        "lifecycle": {
+                            "retainedAfterSoftDelete": {"type": "fixed", "name": "Soft delete", "value": "PT168H"},
+                            "dataDeletedAfter": {"type": "fixed", "name": "Data retention", "value": "infinity"},
+                        },
+                    },
+                }
+            ]
+        }
+        httpx2_mock.add_response(
+            method="GET", url=re.compile(re.escape(streams_base_url + "/templates") + r"(?:\?.+)?$"), json=response
+        )
+        out = cognite_client.data_modeling.streams.templates.list()
+        assert isinstance(out, StreamTemplateInfoList)
+        assert out[0].name == "ImmutableTestStream"
+        assert out[0].max_streams == 2
+        assert out[0].settings.limits["maxRecordsTotal"].value == 1000
+        assert out[0].settings.lifecycle["retainedAfterSoftDelete"].value == "PT168H"
+        assert out.dump() == response["items"]
+        (request,) = httpx2_mock.get_requests()
+        assert request.headers["cdf-version"] == "20230101"
 
     def test_retrieve_include_statistics_query(
         self,
@@ -83,6 +129,28 @@ class TestStreamsAPI:
         requests = httpx2_mock.get_requests()
         assert len(requests) == 1
         assert requests[0].url.params["includeStatistics"].lower() == "true"
+        assert requests[0].headers["cdf-version"] == "20230101"
+
+    def test_retrieve_parses_max_unique_properties_with_data(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        streams_base_url: str,
+        stream_response: dict,
+    ) -> None:
+        stream_response["settings"]["limits"]["maxUniquePropertiesWithData"] = {"provisioned": 1000, "consumed": 42}
+        httpx2_mock.add_response(
+            method="GET",
+            url=re.compile(re.escape(streams_base_url) + r"/st1(?:\?.+)?$"),
+            json=stream_response,
+        )
+        out = cognite_client.data_modeling.streams.retrieve("st1", include_statistics=True)
+        assert isinstance(out, Stream)
+        unique_properties = out.settings.limits.max_unique_properties_with_data
+        assert unique_properties is not None
+        assert unique_properties.provisioned == 1000
+        assert unique_properties.consumed == 42
+        assert out.dump() == stream_response
 
     def test_create_posts_single_item(
         self,
@@ -103,6 +171,7 @@ class TestStreamsAPI:
         assert isinstance(out, Stream)
         assert len(requests) == 1
         assert requests[0].url.path.endswith("/streams")
+        assert requests[0].headers["cdf-version"] == "20230101"
         assert jsgz_load(requests[0].content) == {
             "items": [{"externalId": "st1", "settings": {"template": {"name": "ImmutableTestStream"}}}]
         }

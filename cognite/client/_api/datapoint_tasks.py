@@ -28,13 +28,16 @@ from cognite.client.data_classes.datapoint_aggregates import (
     _INT_AGGREGATES_CAMEL,
     _OBJECT_AGGREGATES_CAMEL,
     _STATE_AGGS_CAMEL,
+    _STRING_VALUED_AGGS_CAMEL,
     _UNSUPPORTED_STATE_AGGS_CAMEL,
     Aggregate,
+    _ObjectAggregateCamel,
 )
 from cognite.client.data_classes.datapoints import (
     Datapoints,
     DatapointsArray,
     DatapointsQuery,
+    GapFillOptions,
 )
 from cognite.client.utils._auxiliary import exactly_one_is_not_none, is_non_negative_int, is_unlimited
 from cognite.client.utils._datapoints import (
@@ -109,6 +112,7 @@ class _FullDatapointsQuery:
     include_status: bool = False
     ignore_bad_datapoints: bool = True
     treat_uncertain_as_bad: bool = True
+    fill: GapFillOptions | None = None
 
     @property
     def is_single_identifier(self) -> bool:
@@ -138,6 +142,7 @@ class _FullDatapointsQuery:
             include_status=self.include_status,
             ignore_bad_datapoints=self.ignore_bad_datapoints,
             treat_uncertain_as_bad=self.treat_uncertain_as_bad,
+            fill=self.fill,
         )
 
     def parse_into_queries(self) -> list[DatapointsQuery]:
@@ -169,7 +174,7 @@ class _FullDatapointsQuery:
         else:
             self._raise_on_wrong_ts_identifier_type(identifier, arg_name, exp_type)
 
-        parsed_queries = []
+        parsed_queries: list[DatapointsQuery] = []
         for query in user_queries:
             # We merge 'defaults' and the given user query; the query takes precedence:
             if isinstance(query, exp_type):
@@ -220,6 +225,7 @@ class _DpsQueryValidator:
                 query.timezone, query.is_raw_query
             )
             query.granularity, query.is_calendar_query = self._verify_and_convert_granularity(query.granularity)
+            self._verify_fill(query)
             query.start, query.end = self._verify_time_range(query, frozen_time_now)
             if query.is_raw_query:
                 query.max_query_limit = self.dps_limit_raw
@@ -250,6 +256,8 @@ class _DpsQueryValidator:
                         "yield 5, 6 or 7. It's a feature, not a bug ;)",
                         UserWarning,
                     )
+                if query.fill is not None:
+                    raise ValueError("'fill' is only supported for aggregate queries.")
                 return True
             raise ValueError("When passing `granularity`, argument `aggregates` is also required.")
 
@@ -299,6 +307,17 @@ class _DpsQueryValidator:
             return None, False
         quantity, unit = split_granularity_into_quantity_and_normalized_unit(granularity)
         return f"{quantity}{unit}", unit == "mo"
+
+    @staticmethod
+    def _verify_fill(query: DatapointsQuery) -> None:
+        if (fill := query.fill) is None:
+            return
+        elif not isinstance(fill, GapFillOptions):
+            raise TypeError(f"Expected `fill` to be of type `GapFillOptions` or None, not {type(fill)}")
+        elif not query.is_calendar_query and fill.limit_ms < granularity_to_ms(cast(str, query.granularity)):
+            raise ValueError(
+                f"'fill.limit' ({fill.limit}) must be greater than or equal to the granularity ({query.granularity})."
+            )
 
     @staticmethod
     def _verify_and_convert_limit(limit: int | None) -> int | None:
@@ -357,25 +376,33 @@ class BaseDpsFetchSubtask:
         self.is_done = False
         self.n_dps_fetched = 0
 
-        self.static_kwargs = query.identifier.as_dict()
+        self.static_kwargs = self.static_kwargs_for(query)
+
+    @staticmethod
+    def static_kwargs_for(query: DatapointsQuery) -> dict[str, Any]:
+        kwargs = query.identifier.as_dict()
         if not query.is_raw_query:
-            self.static_kwargs.update(aggregates=query.aggs_camel_case, granularity=query.granularity)
+            kwargs.update(aggregates=query.aggs_camel_case, granularity=query.granularity)
 
         if query.target_unit is not None:
-            self.static_kwargs["targetUnit"] = query.target_unit
+            kwargs["targetUnit"] = query.target_unit
         elif query.target_unit_system is not None:
-            self.static_kwargs["targetUnitSystem"] = query.target_unit_system
+            kwargs["targetUnitSystem"] = query.target_unit_system
 
         if query.ignore_bad_datapoints is False:
-            self.static_kwargs["ignoreBadDataPoints"] = query.ignore_bad_datapoints
+            kwargs["ignoreBadDataPoints"] = query.ignore_bad_datapoints
         if query.treat_uncertain_as_bad is False:
-            self.static_kwargs["treatUncertainAsBad"] = query.treat_uncertain_as_bad
+            kwargs["treatUncertainAsBad"] = query.treat_uncertain_as_bad
 
         if query.include_status is True:
-            self.static_kwargs["includeStatus"] = query.include_status
+            kwargs["includeStatus"] = query.include_status
 
         if query.timezone:
-            self.static_kwargs["timeZone"] = query.timezone
+            kwargs["timeZone"] = query.timezone
+
+        if query.fill is not None:
+            kwargs["fill"] = query.fill.dump()
+        return kwargs
 
     @abstractmethod
     def get_next_payload_item(self) -> dict[str, Any]: ...
@@ -992,8 +1019,14 @@ class BaseAggTaskOrchestrator(BaseTaskOrchestrator):
     def _store_ts_info(self, res: DataPointListItem) -> None:
         super()._store_ts_info(res)
 
-        # We raise as soon as we learn the time series is state-based (only known once the API has responded),
-        # rather than waiting until we're deep into unpacking/result-building:
+        # We only learn the time series type once the API has responded (always before any datapoints are stored).
+        # For string time series, some aggregates are strings, so we redo the aggregate setup accordingly:
+        if res.isString:
+            self._set_aggregate_vars(self.all_aggregates, self.use_numpy, self.query.include_status, is_string=True)
+            return
+
+        # We raise as soon as we learn the time series is state-based, rather than waiting until we're deep
+        # into unpacking/result-building:
         if not self.is_state_dps:
             return
 
@@ -1009,13 +1042,20 @@ class BaseAggTaskOrchestrator(BaseTaskOrchestrator):
     def offset_next(self) -> int:
         return granularity_to_ms(cast(str, self.query.granularity))
 
-    def _set_aggregate_vars(self, aggs_camel_case: list[str], use_numpy: bool, include_status: bool) -> None:
+    def _set_aggregate_vars(
+        self, aggs_camel_case: list[str], use_numpy: bool, include_status: bool, is_string: bool = False
+    ) -> None:
         # Developer note here: If you ask for datapoints to be returned in JSON, you get `count` as an integer.
         # Nice. However, when using protobuf, you get `double` xD
         self.all_aggregates = aggs_camel_case
-        # 'object_aggs' covers both the classic "object" aggregates (min_datapoint/max_datapoint, one object per row)
-        # and the state-only aggregates (state_count/state_transitions/state_duration, one *list* of objects per row)
-        self.object_aggs = list((_OBJECT_AGGREGATES_CAMEL | _STATE_AGGS_CAMEL).intersection(aggs_camel_case))
+        # In 'object_aggs' we store the following:
+        #  - Classic "object" aggregates, min_datapoint and max_datapoint, one object per row
+        #  - State-only aggregates, state_count, state_transitions and state_duration, one *list* of objects per row
+        #  - String-valued aggregates for string time series, interpolation and step_interpolation, one object per row
+        object_aggs: frozenset[_ObjectAggregateCamel] = _OBJECT_AGGREGATES_CAMEL | _STATE_AGGS_CAMEL
+        if is_string:
+            object_aggs |= _STRING_VALUED_AGGS_CAMEL
+        self.object_aggs = list(object_aggs.intersection(aggs_camel_case))
         if self.object_aggs:
             self.object_data: dict[str, _DataContainer] = {agg: defaultdict(list) for agg in self.object_aggs}
             self.object_agg_unpack_fns = [

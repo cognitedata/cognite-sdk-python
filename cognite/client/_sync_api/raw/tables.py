@@ -48,18 +48,30 @@ class SyncRawTablesAPI(SyncAPIClient):
         yield from SyncIterator(self.__async_client.raw.tables(db_name=db_name, chunk_size=chunk_size, limit=limit))  # type: ignore [call-overload]
 
     @overload
-    def create(self, db_name: str, name: str) -> raw.Table: ...
+    def create(
+        self, db_name: str, name: str, ensure_parent: bool = False, data_domain_external_id: str | None = None
+    ) -> raw.Table: ...
 
     @overload
-    def create(self, db_name: str, name: list[str]) -> raw.TableList: ...
+    def create(
+        self, db_name: str, name: list[str], ensure_parent: bool = False, data_domain_external_id: str | None = None
+    ) -> raw.TableList: ...
 
-    def create(self, db_name: str, name: str | list[str]) -> raw.Table | raw.TableList:
+    def create(
+        self,
+        db_name: str,
+        name: str | list[str],
+        ensure_parent: bool = False,
+        data_domain_external_id: str | None = None,
+    ) -> raw.Table | raw.TableList:
         """
         `Create one or more tables <https://api-docs.cognite.com/20230101/tag/Raw/operation/createTables>`_.
 
         Args:
             db_name (str): Database to create the tables in.
             name (str | list[str]): A table name or list of table names to create.
+            ensure_parent (bool): Create the database if it doesn't already exist.
+            data_domain_external_id (str | None): The external ID of the data domain of the database that `ensure_parent` creates. If the database already exists it must be in this data domain. Leave out to create the database in the "UNGOVERNED" data domain. Only allowed with `ensure_parent=True`. Currently in alpha.
 
         Returns:
             raw.Table | raw.TableList: raw.Table or list of tables that has been created.
@@ -72,8 +84,18 @@ class SyncRawTablesAPI(SyncAPIClient):
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.raw.tables.create("db1", "table1")
+
+            Create a new table, and the database in a data domain if it does not exist:
+
+                >>> res = client.raw.tables.create(
+                ...     "db1", "table1", ensure_parent=True, data_domain_external_id="my-domain"
+                ... )
         """
-        return run_sync(self.__async_client.raw.tables.create(db_name=db_name, name=name))
+        return run_sync(
+            self.__async_client.raw.tables.create(
+                db_name=db_name, name=name, ensure_parent=ensure_parent, data_domain_external_id=data_domain_external_id
+            )
+        )
 
     def delete(self, db_name: str, name: str | SequenceNotStr[str]) -> None:
         """

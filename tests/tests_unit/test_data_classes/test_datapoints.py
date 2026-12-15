@@ -8,7 +8,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from cognite.client.data_classes import Datapoint, DatapointsArray, StateDatapointsInsert, StateDatapointWrite
+from cognite.client.data_classes import (
+    Datapoint,
+    DatapointsArray,
+    GapFillOptions,
+    StateDatapointsInsert,
+    StateDatapointWrite,
+)
 from cognite.client.data_classes._base import CogniteResourceList
 from cognite.client.data_classes.data_modeling.ids import NodeId
 from cognite.client.data_classes.datapoints import (
@@ -25,6 +31,26 @@ from cognite.client.data_classes.datapoints import (
 from cognite.client.utils._datapoints import create_object_array_from_container
 from cognite.client.utils._text import to_camel_case
 from tests.utils import PANDAS_TS_UNIT
+
+
+class TestGapFillOptions:
+    @pytest.mark.parametrize("limit, exp_dumped", [("30m", "30m"), ("6hours", "6h"), ("2w", "14d")])
+    def test_limit_is_normalized_when_dumped(self, limit: str, exp_dumped: str) -> None:
+        fill = GapFillOptions(limit=limit)
+        assert fill.limit == limit
+        assert fill.dump() == {"limit": exp_dumped}
+
+    @pytest.mark.parametrize(
+        "limit, exp_err, exp_msg",
+        [
+            (3, TypeError, "Expected `limit` to be of type `str`"),
+            ("foo", ValueError, "Invalid `limit` format: `foo`"),
+            ("1month", ValueError, "`limit` does not support month-based units"),
+        ],
+    )
+    def test_invalid_limit_raises(self, limit: Any, exp_err: type[Exception], exp_msg: str) -> None:
+        with pytest.raises(exp_err, match=exp_msg):
+            GapFillOptions(limit=limit)
 
 
 class TestDatapoint:
@@ -153,6 +179,31 @@ class TestDatapointsArray:
         assert dps1 != dps2
         assert math.isnan(dps1["datapoints"][1]["value"])
         assert dps2["datapoints"][1]["value"] is None
+
+    @pytest.mark.parametrize(
+        "is_string, values, exp_dtype",
+        [
+            (True, ["1.5", "2"], "object"),
+            (True, ["nan", "inf"], "object"),
+            (True, ["1.5", "abc"], "object"),
+            (False, [1.5, 2.0], "float64"),
+        ],
+    )
+    def test_load_keeps_numeric_looking_strings(self, is_string: bool, values: list, exp_dtype: str) -> None:
+        # Before version 8.24.0, loading a string time series with only numeric-looking values (e.g. "1.5" or "nan")
+        # would silently convert them to floats, as float64 was always attempted first.
+        dps = DatapointsArray.load(
+            {
+                "id": 1,
+                "isString": is_string,
+                "isStep": False,
+                "type": "string" if is_string else "numeric",
+                "datapoints": [{"timestamp": i, "value": v} for i, v in enumerate(values)],
+            }
+        )
+        assert dps.value is not None
+        assert dps.value.dtype == exp_dtype
+        assert dps.value.tolist() == values
 
 
 @pytest.mark.dsl
@@ -1122,12 +1173,6 @@ class TestStateDatapointsInsert:
     def test_load_raises_on_invalid_type(self) -> None:
         with pytest.raises(TypeError, match="StateDatapointsInsert"):
             StateDatapointsInsert.load("not-a-dict")  # type: ignore[arg-type]
-
-    def test_to_proto_dict(self, state_dps_insert: StateDatapointsInsert) -> None:
-        assert state_dps_insert._to_proto_dict() == {
-            "instanceId": {"space": "my-space", "externalId": "my-ts"},
-            "stateDatapoints": {"datapoints": [{"timestamp": 1000, "numericValue": 0}]},
-        }
 
     def test_non_sequence_datapoints_raises(self) -> None:
         with pytest.raises(TypeError, match="sequence"):

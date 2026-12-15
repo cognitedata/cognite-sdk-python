@@ -8,6 +8,7 @@ from cognite.client._api.ai import AIAPI
 from cognite.client._api.annotations import AnnotationsAPI
 from cognite.client._api.assets import AssetsAPI
 from cognite.client._api.data_modeling import DataModelingAPI
+from cognite.client._api.data_products import DataProductsAPI
 from cognite.client._api.data_sets import DataSetsAPI
 from cognite.client._api.diagrams import DiagramsAPI
 from cognite.client._api.documents import DocumentsAPI
@@ -24,6 +25,7 @@ from cognite.client._api.labels import LabelsAPI
 from cognite.client._api.limits import LimitsAPI
 from cognite.client._api.metering import MeteringAPI
 from cognite.client._api.postgres_gateway import PostgresGatewaysAPI
+from cognite.client._api.projects import ProjectsAPI
 from cognite.client._api.raw import RawAPI
 from cognite.client._api.relationships import RelationshipsAPI
 from cognite.client._api.sequences import SequencesAPI
@@ -50,6 +52,7 @@ if TYPE_CHECKING:
 
 
 if _should_build_docs := os.getenv("BUILD_COGNITE_SDK_DOCS") == "true":
+    from cognite.client._api.ai.time_series import AITimeSeriesAPI
     from cognite.client._api.ai.tools import AIToolsAPI
     from cognite.client._api.ai.tools.documents import AIDocumentsAPI
     from cognite.client._api.data_modeling.containers import ContainersAPI
@@ -61,6 +64,7 @@ if _should_build_docs := os.getenv("BUILD_COGNITE_SDK_DOCS") == "true":
     from cognite.client._api.data_modeling.space_statistics import SpaceStatisticsAPI
     from cognite.client._api.data_modeling.spaces import SpacesAPI
     from cognite.client._api.data_modeling.statistics import StatisticsAPI
+    from cognite.client._api.data_modeling.stream_templates import StreamTemplatesAPI
     from cognite.client._api.data_modeling.streams import StreamsAPI
     from cognite.client._api.data_modeling.time_series import DataModelingTimeSeriesAPI
     from cognite.client._api.data_modeling.views import ViewsAPI
@@ -86,6 +90,7 @@ if _should_build_docs := os.getenv("BUILD_COGNITE_SDK_DOCS") == "true":
         TokenAPI,
     )
     from cognite.client._api.integrations.errors import IntegrationErrorsAPI
+    from cognite.client._api.integrations.history import IntegrationHistoryAPI
     from cognite.client._api.postgres_gateway.tables import TablesAPI
     from cognite.client._api.postgres_gateway.users import UsersAPI
     from cognite.client._api.raw import RawDatabasesAPI, RawRowsAPI, RawTablesAPI  # type: ignore[attr-defined]
@@ -171,11 +176,14 @@ class AsyncCogniteClient:
         self.annotations = AnnotationsAPI(self._config, self._API_VERSION, self)
         self.functions = FunctionsAPI(self._config, self._API_VERSION, self)
         self.data_modeling = DataModelingAPI(self._config, self._API_VERSION, self)
+        self.data_products = DataProductsAPI(self._config, self._API_VERSION, self)
         self.documents = DocumentsAPI(self._config, self._API_VERSION, self)
         self.workflows = WorkflowAPI(self._config, self._API_VERSION, self)
         self.units = UnitAPI(self._config, self._API_VERSION, self)
         self.simulators = SimulatorsAPI(self._config, self._API_VERSION, self)
         self.integrations = IntegrationsAPI(self._config, self._API_VERSION, self)
+        # ProjectsAPI uses the cluster base_url directly (not the project-scoped one), so we pass `api_version=None`:
+        self.projects = ProjectsAPI(self._config, api_version=None, cognite_client=self)
         # APIs just using base_url:
         self._api_client = APIClient(self._config, api_version=None, cognite_client=self)
 
@@ -394,6 +402,7 @@ class AsyncCogniteClient:
 def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.agents = AgentsAPI  # type: ignore
     AsyncCogniteClient.ai = AIAPI  # type: ignore
+    AsyncCogniteClient.ai.time_series = AITimeSeriesAPI  # type: ignore
     AsyncCogniteClient.ai.tools = AIToolsAPI  # type: ignore
     AsyncCogniteClient.ai.tools.documents = AIDocumentsAPI  # type: ignore
     AsyncCogniteClient.assets = AssetsAPI  # type: ignore
@@ -407,6 +416,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.iam.user_profiles = UserProfilesAPI  # type: ignore
     AsyncCogniteClient.iam.principals = PrincipalsAPI  # type: ignore
     AsyncCogniteClient.data_sets = DataSetsAPI  # type: ignore
+    AsyncCogniteClient.data_products = DataProductsAPI  # type: ignore
     AsyncCogniteClient.sequences = SequencesAPI  # type: ignore
     AsyncCogniteClient.sequences.data = SequencesDataAPI  # type: ignore
     AsyncCogniteClient.time_series = TimeSeriesAPI  # type: ignore
@@ -440,6 +450,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.postgres_gateway = PostgresGatewaysAPI  # type: ignore
     AsyncCogniteClient.postgres_gateway.users = UsersAPI  # type: ignore
     AsyncCogniteClient.postgres_gateway.tables = TablesAPI  # type: ignore
+    AsyncCogniteClient.projects = ProjectsAPI  # type: ignore
     AsyncCogniteClient.transformations = TransformationsAPI  # type: ignore
     AsyncCogniteClient.transformations.schedules = TransformationSchedulesAPI  # type: ignore
     AsyncCogniteClient.transformations.notifications = TransformationNotificationsAPI  # type: ignore
@@ -462,6 +473,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.data_modeling.statistics = StatisticsAPI  # type: ignore
     AsyncCogniteClient.data_modeling.statistics.spaces = SpaceStatisticsAPI  # type: ignore
     AsyncCogniteClient.data_modeling.streams = StreamsAPI  # type: ignore
+    AsyncCogniteClient.data_modeling.streams.templates = StreamTemplatesAPI  # type: ignore
     AsyncCogniteClient.data_modeling.records = RecordsAPI  # type: ignore
     AsyncCogniteClient.data_modeling.time_series = DataModelingTimeSeriesAPI  # type: ignore
     AsyncCogniteClient.documents = DocumentsAPI  # type: ignore
@@ -482,6 +494,7 @@ def _make_accessors_for_building_docs() -> None:
     AsyncCogniteClient.simulators.runs = SimulatorRunsAPI  # type: ignore
     AsyncCogniteClient.simulators.logs = SimulatorLogsAPI  # type: ignore
     AsyncCogniteClient.integrations = IntegrationsAPI  # type: ignore
+    AsyncCogniteClient.integrations.history = IntegrationHistoryAPI  # type: ignore
     AsyncCogniteClient.integrations.errors = IntegrationErrorsAPI  # type: ignore
 
 

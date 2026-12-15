@@ -22,10 +22,8 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Mapping, Sequence
-from enum import Enum
-from typing import Any, ClassVar
-
-from typing_extensions import Self
+from enum import StrEnum
+from typing import Any, ClassVar, Self
 
 from cognite.client.data_classes._base import CogniteResource
 from cognite.client.data_classes.data_modeling._validation import validate_property_path
@@ -273,7 +271,7 @@ class Filters(Aggregate):
         return body
 
 
-class MovingFunctions(str, Enum):
+class MovingFunctions(StrEnum):
     """How a :class:`MovingFunction` reduces each window of buckets to a single number.
 
     ``MAX``, ``MIN`` and ``SUM`` take that statistic over the window. ``UNWEIGHTED_AVG`` averages the

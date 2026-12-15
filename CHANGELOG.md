@@ -14,6 +14,130 @@ As of 2025-08-29, changes are grouped as follows
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 - 📦 Dependencies: Dependency updates and changes.
 
+## [8.28.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.27.0...v8.28.0) (2026-12-14)
+
+
+### Features
+
+* **ai:** add forecast_dataframe and impute_dataframe ([#2876](https://github.com/cognitedata/cognite-sdk-python/issues/2876)) ([cd97385](https://github.com/cognitedata/cognite-sdk-python/commit/cd97385c21286c472a927fbfe1bb8927f212b579))
+* **capabilities:** add missing ACLs and integration scopes ([#2971](https://github.com/cognitedata/cognite-sdk-python/issues/2971)) ([013deaa](https://github.com/cognitedata/cognite-sdk-python/commit/013deaafa5d50f4d0be3da61d0d948f98b5726b6))
+* **data modeling:** support partial responses from /sync (`allow_partial_response`) ([#2974](https://github.com/cognitedata/cognite-sdk-python/issues/2974)) ([e3f8c95](https://github.com/cognitedata/cognite-sdk-python/commit/e3f8c95b7e2c6e7c864ca001ca7235019b9a9302))
+* **Data Products:** Add data classes for data products ([#2985](https://github.com/cognitedata/cognite-sdk-python/issues/2985)) ([a987a6a](https://github.com/cognitedata/cognite-sdk-python/commit/a987a6a1f0ae2e05448e0a93518680c4cacc067e))
+* **Data Products:** add the Data Products API ([#2986](https://github.com/cognitedata/cognite-sdk-python/issues/2986)) ([eeb627b](https://github.com/cognitedata/cognite-sdk-python/commit/eeb627b7cc7d748d619087560e21f9a0149130dd))
+* **Datapoints:** Deprecate timezone-naive index in `insert_dataframe` ([#2960](https://github.com/cognitedata/cognite-sdk-python/issues/2960)) ([4921915](https://github.com/cognitedata/cognite-sdk-python/commit/492191565725dbfcc048f4e1fe59bd5dcfe1b73d))
+* **functions:** retrieve multiple function calls, and ignore_unknown_ids on delete ([#2968](https://github.com/cognitedata/cognite-sdk-python/issues/2968)) ([fc43523](https://github.com/cognitedata/cognite-sdk-python/commit/fc43523d335442e24fd6e40dd5ef67afd478fad3))
+* **workflows:** send forceRerun on data-aware workflow runs ([#2953](https://github.com/cognitedata/cognite-sdk-python/issues/2953)) ([fd26dc5](https://github.com/cognitedata/cognite-sdk-python/commit/fd26dc54e7077273459ebdcc1468fdbecd83108e))
+
+
+### Bug Fixes
+
+* **3d:** make `list_ancestor_nodes` return ancestors (not descendants...) ([#2965](https://github.com/cognitedata/cognite-sdk-python/issues/2965)) ([fa4659b](https://github.com/cognitedata/cognite-sdk-python/commit/fa4659b817cc6d9cf70e1e55144b8d4e1c058bc4))
+* **diagrams:** stop detect from sending every file in each job, and handle Timeout status ([#2964](https://github.com/cognitedata/cognite-sdk-python/issues/2964)) ([d280111](https://github.com/cognitedata/cognite-sdk-python/commit/d2801116b73615cbe4145a36550870f1700297e9))
+* **extraction pipelines:** return all config revisions in `config.list` ([#2973](https://github.com/cognitedata/cognite-sdk-python/issues/2973)) ([e3d0c5c](https://github.com/cognitedata/cognite-sdk-python/commit/e3d0c5c0308bab8f7c107ca42af276120678bcd1))
+* **Files:** resend the full upload body when retrying a failed request ([#2996](https://github.com/cognitedata/cognite-sdk-python/issues/2996)) ([b182471](https://github.com/cognitedata/cognite-sdk-python/commit/b182471ed15da8dec33f03def3192e52fbcc587c))
+* **hosted extractors:** fix KeyError when loading sources and mappings ([#2966](https://github.com/cognitedata/cognite-sdk-python/issues/2966)) ([1fda1af](https://github.com/cognitedata/cognite-sdk-python/commit/1fda1afcfe0823d5fd7677431c4ab5860137ba23))
+* split requests to stay within API batch limits ([#2967](https://github.com/cognitedata/cognite-sdk-python/issues/2967)) ([4edabe2](https://github.com/cognitedata/cognite-sdk-python/commit/4edabe230615c8b5afe3d877408acf7d47ad6098))
+* stop the SDK from triggering its own DeprecationWarnings ([#2972](https://github.com/cognitedata/cognite-sdk-python/issues/2972)) ([4805208](https://github.com/cognitedata/cognite-sdk-python/commit/48052087de35094080e50312aee730634b2f4187))
+* **transformations:** fix `schema.retrieve` for sequence rows and data modeling destinations ([#2970](https://github.com/cognitedata/cognite-sdk-python/issues/2970)) ([d2f03c4](https://github.com/cognitedata/cognite-sdk-python/commit/d2f03c42044425b9b99adb6a69176f7bd5663fc0))
+* **workflows:** correct TaskStatus values ([#2969](https://github.com/cognitedata/cognite-sdk-python/issues/2969)) ([4a7364c](https://github.com/cognitedata/cognite-sdk-python/commit/4a7364c62a0f601117e0d0af2c21707b983c07d8))
+
+## [8.27.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.26.0...v8.27.0) (2026-12-02)
+
+
+### Features
+
+* drop support for Python 3.10 ([#2947](https://github.com/cognitedata/cognite-sdk-python/issues/2947)) ([40509d0](https://github.com/cognitedata/cognite-sdk-python/commit/40509d0f49c64b75f51330abd4bb41383b78bec5))
+* **Function Schedules API:** delete multiple support ([#2949](https://github.com/cognitedata/cognite-sdk-python/issues/2949)) ([bdc0f08](https://github.com/cognitedata/cognite-sdk-python/commit/bdc0f0870b5ec397b1aab7565b3c19ca8337784c))
+* **transformations:** Promoted some transformations external data library methods from alpha to beta maturity ([#2934](https://github.com/cognitedata/cognite-sdk-python/issues/2934)) ([c5f6a7e](https://github.com/cognitedata/cognite-sdk-python/commit/c5f6a7e7256b829b536254b89757a5e288d833b6))
+
+
+### Bug Fixes
+
+* **datapoints:** don't silently truncate results when the read semaphore is saturated ([#2955](https://github.com/cognitedata/cognite-sdk-python/issues/2955)) ([52c07d6](https://github.com/cognitedata/cognite-sdk-python/commit/52c07d671bc2a96b773da14945b230d2de7b6da5))
+
+## [8.26.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.25.0...v8.26.0) (2026-11-30)
+
+
+### Features
+
+* **agents:** support retention policy and tool confirmation mode in agent chat ([#2939](https://github.com/cognitedata/cognite-sdk-python/issues/2939)) ([15fb3bf](https://github.com/cognitedata/cognite-sdk-python/commit/15fb3bfc469a384c0466457e86edd5dc490de394))
+* **Projects API:** add Projects API with `list` and `current` methods ([#2945](https://github.com/cognitedata/cognite-sdk-python/issues/2945)) ([9d23ac0](https://github.com/cognitedata/cognite-sdk-python/commit/9d23ac09ee32b49f992e955069cf83d5564fc950))
+* **records:** mark Records, Streams and Views for Records as stable in the SDK ([#2902](https://github.com/cognitedata/cognite-sdk-python/issues/2902)) ([0678bf5](https://github.com/cognitedata/cognite-sdk-python/commit/0678bf5d984f486940b7b0b7cbc30f438ee120f5))
+
+
+### Bug Fixes
+
+* **string datapoints:** aggregate string dps now distinguish missing from empty string ([#2936](https://github.com/cognitedata/cognite-sdk-python/issues/2936)) ([8542b7f](https://github.com/cognitedata/cognite-sdk-python/commit/8542b7f22744e93660fde0a495e6963be01bfdd5))
+
+
+### Performance Improvements
+
+* **datapoints insert:** Unify datapoints insert methods to protobuf only ([#2943](https://github.com/cognitedata/cognite-sdk-python/issues/2943)) ([e08d5a3](https://github.com/cognitedata/cognite-sdk-python/commit/e08d5a315521d1f6a493cd5c351ff3d2cbfc6f54))
+
+## [8.25.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.24.0...v8.25.0) (2026-11-13)
+
+
+### Features
+
+* **ai:** add time series forecasting and imputation with client.ai.time_series ([#2875](https://github.com/cognitedata/cognite-sdk-python/issues/2875)) ([4838984](https://github.com/cognitedata/cognite-sdk-python/commit/483898496dd37a5931b57ee36d435409e8e7a43c))
+* **streams:** stop sending alpha cdf-version header for streams and stream templates ([#2931](https://github.com/cognitedata/cognite-sdk-python/issues/2931)) ([c9239bf](https://github.com/cognitedata/cognite-sdk-python/commit/c9239bf51c1227682b06cd7affe19fa5d3bd1aab))
+
+
+### Bug Fixes
+
+* **functions:** handle call log entries without a message ([#2933](https://github.com/cognitedata/cognite-sdk-python/issues/2933)) ([8508fab](https://github.com/cognitedata/cognite-sdk-python/commit/8508fab41e169935606af286320474babfee7f41))
+* **records:** reject two lower or two upper bounds in TimeRange ([#2752](https://github.com/cognitedata/cognite-sdk-python/issues/2752)) ([565238e](https://github.com/cognitedata/cognite-sdk-python/commit/565238e261c648aee2f0ce52f421ddeceb71d243))
+
+## [8.24.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.23.0...v8.24.0) (2026-11-11)
+
+
+### Features
+
+* **ai:** add data classes for time series forecasting and imputation ([#2873](https://github.com/cognitedata/cognite-sdk-python/issues/2873)) ([e1ca668](https://github.com/cognitedata/cognite-sdk-python/commit/e1ca6681f9cd58675291978c446ff2bdf16cacaa))
+* **exceptions:** Add timestamp to the string representations of exceptions ([#2929](https://github.com/cognitedata/cognite-sdk-python/issues/2929)) ([8269018](https://github.com/cognitedata/cognite-sdk-python/commit/8269018f15cf8d01918857fba770beb8411dd018))
+* **streams:** expose maxUniquePropertiesWithData & consumption ([#2919](https://github.com/cognitedata/cognite-sdk-python/issues/2919)) ([a63c036](https://github.com/cognitedata/cognite-sdk-python/commit/a63c036a33925e8994476aceb4dd1faf68bfb303))
+* **string datapoints:** Add support for aggregate string datapoints ([#2926](https://github.com/cognitedata/cognite-sdk-python/issues/2926)) ([15faf86](https://github.com/cognitedata/cognite-sdk-python/commit/15faf86a152a2e6aa9e93ee2e328803d2e3fc8e1))
+* **transformations:** Added rotate keys api endpoint support in sdk ([#2921](https://github.com/cognitedata/cognite-sdk-python/issues/2921)) ([dd77f4c](https://github.com/cognitedata/cognite-sdk-python/commit/dd77f4cb65920cadf402f67d55dd5c5c71ebc23e))
+* **transformations:** Added sdk changes for connecting to new external data source apis ([#2895](https://github.com/cognitedata/cognite-sdk-python/issues/2895)) ([d7f60c1](https://github.com/cognitedata/cognite-sdk-python/commit/d7f60c10c2e3157ea5ca77e8dbc0134adf2b6d91))
+
+
+### Bug Fixes
+
+* **datapoints:** keep numeric-looking strings as strings in DatapointsArray.load ([#2927](https://github.com/cognitedata/cognite-sdk-python/issues/2927)) ([7cf8dbf](https://github.com/cognitedata/cognite-sdk-python/commit/7cf8dbfbec31e8ca0d6d818b0d28f83193780f01))
+* release pooled connections for failed streamed requests ([#2916](https://github.com/cognitedata/cognite-sdk-python/issues/2916)) ([cf657ce](https://github.com/cognitedata/cognite-sdk-python/commit/cf657cefabcc3dd611e722a6494af457f5c3d028))
+
+## [8.23.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.22.0...v8.23.0) (2026-11-02)
+
+
+### Features
+
+* **Asset-centric APIs:** Add deprecation warnings for classic endpoints ([#2910](https://github.com/cognitedata/cognite-sdk-python/issues/2910)) ([274c190](https://github.com/cognitedata/cognite-sdk-python/commit/274c1902db3641ffc01f6bbf2f82e6ddf30b0b32))
+* **integrations:** Add Integration Tasks sub-resource ([#2829](https://github.com/cognitedata/cognite-sdk-python/issues/2829)) ([e8665ef](https://github.com/cognitedata/cognite-sdk-python/commit/e8665eff8b36aaf486a2fb4ef9409b56c4e4ce4f))
+* **records:** list templates ([#2901](https://github.com/cognitedata/cognite-sdk-python/issues/2901)) ([673a573](https://github.com/cognitedata/cognite-sdk-python/commit/673a573e305fc2f58e696193cde7f011ab34215a))
+* **records:** serialize datetime and direct relation values like instances ([#2908](https://github.com/cognitedata/cognite-sdk-python/issues/2908)) ([593470f](https://github.com/cognitedata/cognite-sdk-python/commit/593470f5a32c9f0d80174b8075ae469e63e99bed))
+* **records:** support target_units in filter ([#2907](https://github.com/cognitedata/cognite-sdk-python/issues/2907)) ([354869a](https://github.com/cognitedata/cognite-sdk-python/commit/354869a704ebed6a682e5998edd0b91eec6b5624))
+* **time series:** support gap filling in aggregate datapoint queries ([#2882](https://github.com/cognitedata/cognite-sdk-python/issues/2882)) ([ed7e303](https://github.com/cognitedata/cognite-sdk-python/commit/ed7e3035261dbfdb0957b1d9b029f4e4148b9f5f))
+* **transformation:** Deprecation warning transformation credentials ([#2897](https://github.com/cognitedata/cognite-sdk-python/issues/2897)) ([99d25d4](https://github.com/cognitedata/cognite-sdk-python/commit/99d25d4a231af21757919cc40ceffaf5f233e781))
+* **transformations:** Added data classes for snowflake zero copy connector APIs ([#2887](https://github.com/cognitedata/cognite-sdk-python/issues/2887)) ([f58cdec](https://github.com/cognitedata/cognite-sdk-python/commit/f58cdecc17b5a0cca3ca56e761a4c1b6b94f2b82))
+
+
+### Bug Fixes
+
+* **datapoints:** send includeStatus in chunking fetcher's first request for aggregates ([#2899](https://github.com/cognitedata/cognite-sdk-python/issues/2899)) ([f876282](https://github.com/cognitedata/cognite-sdk-python/commit/f876282617814174dc745c7880092ae52dcb8add))
+* **functions:** remove py310 from RunTime and docs ([#2726](https://github.com/cognitedata/cognite-sdk-python/issues/2726)) ([7c4cf79](https://github.com/cognitedata/cognite-sdk-python/commit/7c4cf79b821232af5b56f82cb2e692c3943d7e16))
+
+## [8.22.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.21.0...v8.22.0) (2026-10-15)
+
+
+### Features
+
+* **agents:** support userSession actions in agent chat ([#2883](https://github.com/cognitedata/cognite-sdk-python/issues/2883)) ([0a86981](https://github.com/cognitedata/cognite-sdk-python/commit/0a8698111ef8ae4885751e220c7669e39aae4ef8))
+
+
+### Bug Fixes
+
+* **PrincipalsAPI:** pick CogIdP auth URL from org prefix, fix sync-client deadlock ([#2894](https://github.com/cognitedata/cognite-sdk-python/issues/2894)) ([33fe33a](https://github.com/cognitedata/cognite-sdk-python/commit/33fe33a9dbb33017fe0556aaa1d1207503faf8a7))
+
 ## [8.21.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.20.0...v8.21.0) (2026-10-13)
 
 
@@ -791,15 +915,19 @@ As of 2025-08-29, changes are grouped as follows
 - When loading a Workflow version from dict, no longer gives a `400` when calling
   `client.workflows.versions.upsert(...)`. For example the following workflow version can now be upserted:
 ```python
-WorkflowVersionUpsert.load({
-    "workflowExternalId": "my_workflow", "version": 1,
-    "workflowDefinition": {
-      "tasks": {
-        "externalId": "task1",
-        "type": "function",
-        "parameters": {"function": {"externalId": "myFunction"}}}
+WorkflowVersionUpsert.load(
+    {
+        "workflowExternalId": "my_workflow",
+        "version": 1,
+        "workflowDefinition": {
+            "tasks": {
+                "externalId": "task1",
+                "type": "function",
+                "parameters": {"function": {"externalId": "myFunction"}},
+            }
+        },
     }
-})
+)
 ```
 
 ## [7.74.1] - 2025-04-01

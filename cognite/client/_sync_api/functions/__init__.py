@@ -164,7 +164,7 @@ class SyncFunctionsAPI(SyncAPIClient):
             env_vars (dict[str, str] | None): Environment variables as key/value pairs. Keys can contain only letters, numbers or the underscore character. You can create at most 100 environment variables.
             cpu (float | None): Number of CPU cores per function. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
             memory (float | None): Memory per function measured in GB. Allowed range and default value are given by the `limits endpoint. <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_, and None translates to the API default. On Azure, only the default value is used.
-            runtime (RunTime | None): The function runtime. Valid values are ["py310", "py311", "py312", "py313", "py314", `None`], and `None` translates to the API default which will change over time. The runtime "py314" resolves to the latest version of the Python 3.14 series.
+            runtime (RunTime | None): The function runtime. Valid values are ["py311", "py312", "py313", "py314", `None`], and `None` translates to the API default which will change over time. The runtime "py314" resolves to the latest version of the Python 3.14 series.
             metadata (dict[str, str] | None): Metadata for the function as key/value pairs. Key & values can be at most 32, 512 characters long respectively. You can have at the most 16 key-value pairs, with a maximum size of 512 bytes.
             index_url (str | None): Index URL for Python Package Manager to use. Be aware of the intrinsic security implications of using the `index_url` option. `More information can be found on official docs, <https://docs.cognite.com/cdf/functions/use_functions#additional-arguments>`_
             extra_index_urls (list[str] | None): Extra Index URLs for Python Package Manager to use. Be aware of the intrinsic security implications of using the `extra_index_urls` option. `More information can be found on official docs, <https://docs.cognite.com/cdf/functions/use_functions#additional-arguments>`_
@@ -240,7 +240,10 @@ class SyncFunctionsAPI(SyncAPIClient):
         )
 
     def delete(
-        self, id: int | Sequence[int] | None = None, external_id: str | SequenceNotStr[str] | None = None
+        self,
+        id: int | Sequence[int] | None = None,
+        external_id: str | SequenceNotStr[str] | None = None,
+        ignore_unknown_ids: bool = False,
     ) -> None:
         """
         `Delete one or more functions <https://api-docs.cognite.com/20230101/tag/Functions/operation/deleteFunctions>`_.
@@ -248,6 +251,7 @@ class SyncFunctionsAPI(SyncAPIClient):
         Args:
             id (int | Sequence[int] | None): Id or list of ids.
             external_id (str | SequenceNotStr[str] | None): External ID or list of external ids.
+            ignore_unknown_ids (bool): Ignore IDs and external IDs that are not found rather than throw an exception.
 
         Example:
 
@@ -258,7 +262,9 @@ class SyncFunctionsAPI(SyncAPIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> client.functions.delete(id=[1,2,3], external_id="function3")
         """
-        return run_sync(self.__async_client.functions.delete(id=id, external_id=external_id))
+        return run_sync(
+            self.__async_client.functions.delete(id=id, external_id=external_id, ignore_unknown_ids=ignore_unknown_ids)
+        )
 
     def list(
         self,

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from datetime import timedelta, timezone
+from datetime import UTC, timedelta, timezone
 from random import random
 from typing import TYPE_CHECKING, Any
 from zoneinfo import ZoneInfo
@@ -11,6 +11,8 @@ from httpx2 import Request, Response
 from pytest_httpx2 import HTTPXMock
 
 from cognite.client import CogniteClient
+from cognite.client.data_classes import TimeSeries
+from cognite.client.data_classes.data_modeling import NodeId
 from cognite.client.data_classes.datapoints import SyntheticDatapoints, SyntheticDatapointsList
 from tests.utils import get_url, jsgz_load
 
@@ -120,6 +122,17 @@ class TestSyntheticQuery:
             "ts{externalId:'x',targetUnitSystem:'Imperial'}",
             "a",
         ) == build_fn(symbols("a"), {"a": "x"}, target_unit_system="Imperial")
+        # Prefers instance_id over the deprecated external id reference:
+        ts = TimeSeries(
+            id=1,
+            external_id="x",
+            instance_id=NodeId("sp", "node-x"),
+            created_time=0,
+            last_updated_time=0,
+            is_step=False,
+            is_string=False,
+        )
+        assert ("ts{space:'sp',externalId:'node-x'}", "a") == build_fn(symbols("a"), {"a": ts})
 
     @pytest.mark.dsl
     def test_expression_builder__overlapping(self, async_client: AsyncCogniteClient) -> None:
@@ -224,7 +237,7 @@ class TestSyntheticDatapointsToPandas:
         assert "error" not in df_no_errors.columns
 
         # We used timezone=None, so the index should be UTC and timezone-aware:
-        assert df.index.tz is timezone.utc
+        assert df.index.tz is UTC
 
     @pytest.mark.parametrize(
         "epoch_ms, offset_hours, zone, expected",
