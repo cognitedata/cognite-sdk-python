@@ -13,7 +13,7 @@ from inspect import getdoc, getsource, signature
 from multiprocessing import Process, Queue
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from typing import TYPE_CHECKING, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, cast, overload
 from zipfile import ZipFile
 
 from cognite.client._api.functions.calls import FunctionCallsAPI
@@ -21,7 +21,6 @@ from cognite.client._api.functions.schedules import FunctionSchedulesAPI
 from cognite.client._api.functions.utils import _get_function_internal_id
 from cognite.client._api_client import APIClient
 from cognite.client._constants import _RUNNING_IN_PYODIDE, DEFAULT_LIMIT_READ
-from cognite.client.config import global_config
 from cognite.client.data_classes import (
     Function,
     FunctionCall,
@@ -38,11 +37,9 @@ from cognite.client.data_classes.functions import (
     FunctionWrite,
     RunTime,
 )
-from cognite.client.exceptions import CogniteAPIError
 from cognite.client.utils._auxiliary import is_unlimited, split_into_chunks
 from cognite.client.utils._identifier import IdentifierSequence
 from cognite.client.utils._importing import local_import
-from cognite.client.utils._retry import Backoff
 from cognite.client.utils._session import create_session_and_return_nonce
 from cognite.client.utils._validation import assert_type
 from cognite.client.utils.useful_types import SequenceNotStr
@@ -50,7 +47,6 @@ from cognite.client.utils.useful_types import SequenceNotStr
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient
     from cognite.client.config import ClientConfig
-    from cognite.client.response import CogniteHTTPResponse
 
 
 MAX_RETRIES = 5
@@ -541,35 +537,25 @@ class FunctionsAPI(APIClient):
         if data is None:
             data = {}
         url = self._RESOURCE_PATH_CALL.format(id)
+
         semaphore = self._get_semaphore("write")
         if nonce:
             res = await self._post(url, json={"data": data, "nonce": nonce}, semaphore=semaphore)
         else:
-            res = await self._post_call_with_fresh_nonce(url, data=data, semaphore=semaphore)
+
+            async def body_with_fresh_nonce() -> dict[str, Any]:
+                fresh_nonce = await create_session_and_return_nonce(self._cognite_client, api_name="Functions API")
+                return {"data": data, "nonce": fresh_nonce}
+
+            # A nonce is single-use, so a retried request needs a new session instead of resending the old nonce:
+            res = await self._post(
+                url, json=await body_with_fresh_nonce(), semaphore=semaphore, refresh_json=body_with_fresh_nonce
+            )
 
         function_call = FunctionCall._load(res.json()).set_client_ref(self._cognite_client)
         if wait:
             await function_call.wait_async()
         return function_call
-
-    async def _post_call_with_fresh_nonce(
-        self, url: str, data: dict[str, object], semaphore: asyncio.BoundedSemaphore | None
-    ) -> CogniteHTTPResponse:
-        # A nonce is single-use.
-        # Resending a bound nonce fails, so a 429 must be retried with a newly created session.
-        retries = 0
-        backoff = Backoff(multiplier=0.5, max_wait=float(global_config.max_retry_backoff), min_wait=0.1)
-        while True:
-            nonce = await create_session_and_return_nonce(self._cognite_client, api_name="Functions API")
-            try:
-                return await self._post(
-                    url, json={"data": data, "nonce": nonce}, semaphore=semaphore, retry_on_429=False
-                )
-            except CogniteAPIError as err:
-                if err.code != 429 or retries >= global_config.max_retries:
-                    raise
-                retries += 1
-                await asyncio.sleep(next(backoff))
 
     async def limits(self) -> FunctionsLimits:
         """`Get service limits <https://api-docs.cognite.com/20230101/tag/Functions/operation/functionsLimits>`_.

@@ -6,6 +6,7 @@ import warnings
 from collections.abc import (
     AsyncIterable,
     AsyncIterator,
+    Awaitable,
     Callable,
     Coroutine,
     Iterable,
@@ -242,12 +243,20 @@ class AsyncHTTPClientWithRetry:
         follow_redirects: bool = False,
         timeout: float | None = None,
         semaphore: asyncio.BoundedSemaphore | None,
+        refresh_content: Callable[[], Awaitable[str | bytes]] | None = None,
     ) -> CogniteHTTPResponse:
+        current_content = content
+
+        async def before_retry() -> None:
+            nonlocal current_content
+            if refresh_content is not None:
+                current_content = await refresh_content()
+
         def coro_factory() -> HTTPResponseCoro:
             return self.httpx_async_client.request(
                 method,
                 url,
-                content=content,
+                content=current_content,
                 data=data,
                 json=json,
                 params=params,
@@ -256,7 +265,13 @@ class AsyncHTTPClientWithRetry:
                 timeout=timeout,
             )
 
-        return await self._with_retry(coro_factory, url=url, headers=headers, semaphore=semaphore)
+        return await self._with_retry(
+            coro_factory,
+            url=url,
+            headers=headers,
+            semaphore=semaphore,
+            before_retry=before_retry if refresh_content is not None else None,
+        )
 
     @asynccontextmanager
     async def stream(
@@ -291,6 +306,7 @@ class AsyncHTTPClientWithRetry:
         url: str,
         headers: MutableMapping[str, str] | None,
         semaphore: asyncio.BoundedSemaphore | None,
+        before_retry: Callable[[], Awaitable[None]] | None = None,
     ) -> CogniteHTTPResponse:
         # When no semaphore is passed, we use nullcontext to skip concurrency limiting. These come from
         # custom top-level POST or GET calls directly on the (Async)Cogniteclient. All normal API calls
@@ -342,3 +358,5 @@ class AsyncHTTPClientWithRetry:
 
             # If we got here, it means we have decided to retry the request!
             await retry_tracker.back_off()
+            if before_retry is not None:
+                await before_retry()

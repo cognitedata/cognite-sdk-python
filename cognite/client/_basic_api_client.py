@@ -5,7 +5,7 @@ import functools
 import gzip
 import logging
 import platform
-from collections.abc import AsyncIterator, MutableMapping
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NoReturn, Self, cast
@@ -239,13 +239,6 @@ class BasicAsyncAPIClient:
     def _select_async_http_client(self, is_retryable: bool) -> AsyncHTTPClientWithRetry:
         return self._http_client_with_retry if is_retryable else self._http_client
 
-    @property
-    def _http_client_without_429_retry(self) -> AsyncHTTPClientWithRetry:
-        return AsyncHTTPClientWithRetry(
-            config=AsyncHTTPClientWithRetryConfig(status_codes_to_retry=set(), max_retries_read=0),
-            refresh_auth_header=self._refresh_auth_header,
-        )
-
     def _maturity_version_header(self, maturity: Literal["alpha", "beta"]) -> dict[str, str]:
         sub = self._api_subversion
         if maturity in sub:
@@ -398,7 +391,7 @@ class BasicAsyncAPIClient:
         *,
         semaphore: asyncio.BoundedSemaphore | None,
         content: str | bytes | AsyncIterator[bytes] | None = None,
-        retry_on_429: bool = True,
+        refresh_json: Callable[[], Awaitable[dict[str, Any]]] | None = None,
     ) -> CogniteHTTPResponse:
         if content is not None and json is not None:
             raise ValueError("Only one of 'content' and 'json' can be passed to '_post'")
@@ -408,9 +401,11 @@ class BasicAsyncAPIClient:
             # We want to control json dumping, so we pass it along to httpx2.Client.post as 'content'
             content = self._handle_json_dump(json, full_headers)
 
-        http_client = (
-            self._select_async_http_client(is_retryable) if retry_on_429 else self._http_client_without_429_retry
-        )
+        refresh_content: Callable[[], Awaitable[str | bytes]] | None = None
+        if refresh_json is not None:
+            refresh_content = functools.partial(self._dump_refreshed_json, refresh_json, full_headers)
+
+        http_client = self._select_async_http_client(is_retryable)
         try:
             res = await http_client.request(
                 "POST",
@@ -421,6 +416,7 @@ class BasicAsyncAPIClient:
                 follow_redirects=follow_redirects,
                 timeout=self._config.timeout,
                 semaphore=semaphore,
+                refresh_content=refresh_content,
             )
         except CogniteHTTPStatusError as err:
             await self._handle_status_error(err, payload=json)
@@ -517,6 +513,11 @@ class BasicAsyncAPIClient:
             f"{res.http_version} {res.request.method} {res.url} {res.status_code}",
             extra=drop_none_values(extra),
         )
+
+    async def _dump_refreshed_json(
+        self, refresh_json: Callable[[], Awaitable[dict[str, Any]]], full_headers: MutableMapping[str, str]
+    ) -> bytes | str:
+        return cast(bytes | str, self._handle_json_dump(await refresh_json(), full_headers))
 
     @staticmethod
     def _handle_json_dump(json: dict[str, Any] | None, full_headers: MutableMapping[str, str]) -> bytes | str | None:

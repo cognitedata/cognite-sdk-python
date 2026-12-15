@@ -173,6 +173,82 @@ class TestAsyncHTTPClientWithRetry:
         assert resp.status_code == 200
         assert len(httpx2_mock.get_requests()) == 2
 
+    async def test_refresh_content_is_used_for_each_retry_but_not_the_first_attempt(
+        self,
+        retry_http_client: AsyncHTTPClientWithRetry,
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        retry_http_client.config._max_retries_status = 2
+        retry_http_client.config.backoff_factor = 0.0
+        for status_code in (429, 429, 200):
+            httpx2_mock.add_response(method="POST", url=URL, status_code=status_code)
+        refreshed: list[bytes] = []
+
+        async def refresh_content() -> bytes:
+            refreshed.append(body := f"body-{len(refreshed) + 2}".encode())
+            return body
+
+        await retry_http_client.request(
+            "POST",
+            URL,
+            content=b"body-1",
+            headers={},
+            semaphore=asyncio.BoundedSemaphore(1),
+            refresh_content=refresh_content,
+        )
+
+        assert [req.content for req in httpx2_mock.get_requests()] == [b"body-1", b"body-2", b"body-3"]
+        assert len(refreshed) == 2
+
+    async def test_refresh_content_is_not_called_when_error_is_not_retried(
+        self,
+        retry_http_client: AsyncHTTPClientWithRetry,
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        httpx2_mock.add_response(method="POST", url=URL, status_code=400)
+        refreshed = False
+
+        async def refresh_content() -> bytes:
+            nonlocal refreshed
+            refreshed = True
+            return b"new"
+
+        with pytest.raises(CogniteHTTPStatusError):
+            await retry_http_client.request(
+                "POST",
+                URL,
+                content=b"old",
+                headers={},
+                semaphore=asyncio.BoundedSemaphore(1),
+                refresh_content=refresh_content,
+            )
+
+        assert refreshed is False
+        assert [req.content for req in httpx2_mock.get_requests()] == [b"old"]
+
+    async def test_refresh_content_is_used_when_retrying_after_a_timeout(
+        self,
+        retry_http_client: AsyncHTTPClientWithRetry,
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        retry_http_client.config.backoff_factor = 0.0
+        httpx2_mock.add_exception(httpx2.ReadTimeout("read timeout"), method="POST", url=URL)
+        httpx2_mock.add_response(method="POST", url=URL, status_code=200)
+
+        async def refresh_content() -> bytes:
+            return b"new"
+
+        await retry_http_client.request(
+            "POST",
+            URL,
+            content=b"old",
+            headers={},
+            semaphore=asyncio.BoundedSemaphore(1),
+            refresh_content=refresh_content,
+        )
+
+        assert [req.content for req in httpx2_mock.get_requests()] == [b"old", b"new"]
+
     async def test_stream_closes_failed_responses_before_retrying(
         self,
         retry_http_client: AsyncHTTPClientWithRetry,

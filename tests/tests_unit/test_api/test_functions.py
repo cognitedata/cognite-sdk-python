@@ -1492,6 +1492,39 @@ class TestFunctionCallNonceRetry:
         ]
         assert call_nonces == ["nonce-1", "nonce-2"]
 
+    def test_call_retries_auto_retryable_error_with_a_fresh_nonce(
+        self,
+        httpx2_mock: HTTPXMock,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        monkeypatch: MonkeyPatch,
+    ) -> None:
+        monkeypatch.setattr(global_config, "max_retries", 2)
+        sessions_url = get_url(async_client.functions, "/sessions")
+        for nonce in ["nonce-1", "nonce-2"]:
+            httpx2_mock.add_response(
+                method="POST",
+                url=sessions_url,
+                status_code=200,
+                json={"items": [{"nonce": nonce, "id": 1, "status": "READY"}]},
+            )
+        call_url = get_url(async_client.functions, f"/functions/{FUNCTION_ID}/call")
+        httpx2_mock.add_response(
+            method="POST",
+            url=call_url,
+            status_code=409,
+            headers={"cdf-is-auto-retryable": "true"},
+            json={"error": {"code": 409, "message": "Conflict"}},
+        )
+        httpx2_mock.add_response(method="POST", url=call_url, status_code=201, json=CALL_RUNNING)
+
+        cognite_client.functions.call(id=FUNCTION_ID, wait=False)
+
+        call_nonces = [
+            json.loads(req.content)["nonce"] for req in httpx2_mock.get_requests(method="POST", url=call_url)
+        ]
+        assert call_nonces == ["nonce-1", "nonce-2"]
+
     def test_call_does_not_retry_non_429_errors(
         self, httpx2_mock: HTTPXMock, cognite_client: CogniteClient, async_client: AsyncCogniteClient
     ) -> None:
