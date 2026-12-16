@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, Self
+from typing import Any, Literal, Self, TypeAlias
 
 from cognite.client.data_classes._base import (
     CogniteListUpdate,
@@ -17,6 +17,8 @@ from cognite.client.data_classes._base import (
 )
 from cognite.client.data_classes.data_modeling.ids import ViewId
 from cognite.client.utils._auxiliary import wrap_single
+
+DataProductVersionStatus: TypeAlias = Literal["draft", "published", "deprecated"]
 
 
 @dataclass
@@ -247,3 +249,20 @@ class DataProductList(WriteableCogniteResourceList[DataProductWrite, DataProduct
 
     def as_write(self) -> DataProductWriteList:
         return DataProductWriteList([item.as_write() for item in self.data])
+
+
+@dataclass
+class DataProductTerms(CogniteResource):
+    """Terms and conditions for using a data product version. The texts are interpreted as markdown.
+
+    Args:
+        usage (str | None): Permitted usage terms and conditions.
+        limitations (str | None): Usage limitations and restrictions.
+    """
+
+    usage: str | None = None
+    limitations: str | None = None
+
+    @classmethod
+    def _load(cls, resource: dict[str, Any]) -> Self:
+        return cls(resource.get("usage"), resource.get("limitations"))
