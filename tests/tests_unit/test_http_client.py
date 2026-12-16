@@ -229,13 +229,32 @@ class TestAsyncHTTPClientWithRetry:
         assert refreshed is False
         assert [req.content for req in httpx2_mock.get_requests()] == [b"old"]
 
-    async def test_refresh_content_is_used_when_retrying_after_a_timeout(
+    @pytest.mark.parametrize(
+        "failure, expected_bodies",
+        [
+            pytest.param((429, {}), [b"old", b"new"], id="429"),
+            pytest.param((409, {"cdf-is-auto-retryable": "true"}), [b"old", b"new"], id="auto-retryable"),
+            pytest.param(httpx2.ConnectError("connect error"), [b"old", b"new"], id="connect error"),
+            pytest.param(httpx2.ConnectTimeout("connect timeout"), [b"old", b"new"], id="connect timeout"),
+            pytest.param((502, {}), [b"old", b"old"], id="502"),
+            pytest.param(httpx2.ReadError("read error"), [b"old", b"old"], id="read error"),
+            pytest.param(httpx2.ReadTimeout("read timeout"), [b"old", b"old"], id="read timeout"),
+        ],
+    )
+    async def test_refresh_content_is_only_used_when_request_was_not_processed(
         self,
         retry_http_client: AsyncHTTPClientWithRetry,
         httpx2_mock: HTTPXMock,
+        failure: httpx2.TransportError | tuple[int, dict[str, str]],
+        expected_bodies: list[bytes],
     ) -> None:
+        retry_http_client.config._status_codes_to_retry = {429, 502}
         retry_http_client.config.backoff_factor = 0.0
-        httpx2_mock.add_exception(httpx2.ReadTimeout("read timeout"), method="POST", url=URL)
+        if isinstance(failure, Exception):
+            httpx2_mock.add_exception(failure, method="POST", url=URL)
+        else:
+            status_code, headers = failure
+            httpx2_mock.add_response(method="POST", url=URL, status_code=status_code, headers=headers)
         httpx2_mock.add_response(method="POST", url=URL, status_code=200)
 
         async def refresh_content() -> bytes:
@@ -250,7 +269,7 @@ class TestAsyncHTTPClientWithRetry:
             refresh_content=refresh_content,
         )
 
-        assert [req.content for req in httpx2_mock.get_requests()] == [b"old", b"new"]
+        assert [req.content for req in httpx2_mock.get_requests()] == expected_bodies
 
     @pytest.mark.parametrize(
         "make_content, expected_body",

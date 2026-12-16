@@ -324,6 +324,8 @@ class AsyncHTTPClientWithRetry:
 
         retry_tracker = RetryTracker(url, self.config if allow_retries else _NO_RETRIES_CONFIG)
         while True:
+            # Only true when we know the server did not process the request, which makes it safe to change the body:
+            request_not_processed = False
             try:
                 async with concurrency_control:
                     # Ensure our credentials are not about to expire right before making the request:
@@ -337,10 +339,12 @@ class AsyncHTTPClientWithRetry:
                     await response.aread()
 
             except httpx2.ConnectError as err:
+                request_not_processed = True
                 if not retry_tracker.should_retry_connect_error(err):
                     raise CogniteConnectionRefused from err
 
             except (httpx2.NetworkError, httpx2.ConnectTimeout, httpx2.DecodingError) as err:
+                request_not_processed = isinstance(err, httpx2.ConnectTimeout)
                 if not retry_tracker.should_retry_connect_error(err):
                     raise CogniteConnectionError from err
 
@@ -360,6 +364,7 @@ class AsyncHTTPClientWithRetry:
                     return CogniteHTTPResponse(response)
 
                 is_auto_retryable = response.headers.get("cdf-is-auto-retryable", "").lower() == "true"
+                request_not_processed = response.status_code == 429 or is_auto_retryable
                 if not retry_tracker.should_retry_status_code(response, is_auto_retryable):
                     raise CogniteHTTPStatusError(
                         response.status_code, request=response.request, response=CogniteHTTPResponse(response)
@@ -367,5 +372,6 @@ class AsyncHTTPClientWithRetry:
 
             # If we got here, it means we have decided to retry the request!
             await retry_tracker.back_off()
-            if before_retry is not None:
+            if before_retry is not None and request_not_processed:
+                # Note: if this fails (e.g. session creation), its error is raised instead of the one we retried on
                 await before_retry()

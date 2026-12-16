@@ -1462,42 +1462,21 @@ async def test__zip_and_upload_folder__zip_file_content(
 
 @pytest.mark.usefixtures("disable_gzip")
 class TestFunctionCallNonceRetry:
-    def test_call_retries_429_with_a_fresh_nonce(
+    @pytest.mark.parametrize(
+        "status_code, headers",
+        [
+            pytest.param(429, {}, id="429"),
+            pytest.param(409, {"cdf-is-auto-retryable": "true"}, id="auto-retryable"),
+        ],
+    )
+    def test_call_retries_with_a_fresh_nonce(
         self,
         httpx2_mock: HTTPXMock,
         cognite_client: CogniteClient,
         async_client: AsyncCogniteClient,
         monkeypatch: MonkeyPatch,
-    ) -> None:
-        monkeypatch.setattr(global_config, "max_retries", 2)
-        sessions_url = get_url(async_client.functions, "/sessions")
-        for nonce in ["nonce-1", "nonce-2"]:
-            httpx2_mock.add_response(
-                method="POST",
-                url=sessions_url,
-                status_code=200,
-                json={"items": [{"nonce": nonce, "id": 1, "status": "READY"}]},
-            )
-        call_url = get_url(async_client.functions, f"/functions/{FUNCTION_ID}/call")
-        httpx2_mock.add_response(
-            method="POST", url=call_url, status_code=429, json={"error": {"code": 429, "message": "Too many calls"}}
-        )
-        httpx2_mock.add_response(method="POST", url=call_url, status_code=201, json=CALL_RUNNING)
-
-        call = cognite_client.functions.call(id=FUNCTION_ID, wait=False)
-
-        assert call.id == CALL_ID
-        call_nonces = [
-            json.loads(req.content)["nonce"] for req in httpx2_mock.get_requests(method="POST", url=call_url)
-        ]
-        assert call_nonces == ["nonce-1", "nonce-2"]
-
-    def test_call_retries_auto_retryable_error_with_a_fresh_nonce(
-        self,
-        httpx2_mock: HTTPXMock,
-        cognite_client: CogniteClient,
-        async_client: AsyncCogniteClient,
-        monkeypatch: MonkeyPatch,
+        status_code: int,
+        headers: dict[str, str],
     ) -> None:
         monkeypatch.setattr(global_config, "max_retries", 2)
         sessions_url = get_url(async_client.functions, "/sessions")
@@ -1512,14 +1491,15 @@ class TestFunctionCallNonceRetry:
         httpx2_mock.add_response(
             method="POST",
             url=call_url,
-            status_code=409,
-            headers={"cdf-is-auto-retryable": "true"},
-            json={"error": {"code": 409, "message": "Conflict"}},
+            status_code=status_code,
+            headers=headers,
+            json={"error": {"code": status_code, "message": "Try again"}},
         )
         httpx2_mock.add_response(method="POST", url=call_url, status_code=201, json=CALL_RUNNING)
 
-        cognite_client.functions.call(id=FUNCTION_ID, wait=False)
+        call = cognite_client.functions.call(id=FUNCTION_ID, wait=False)
 
+        assert call.id == CALL_ID
         call_nonces = [
             json.loads(req.content)["nonce"] for req in httpx2_mock.get_requests(method="POST", url=call_url)
         ]

@@ -403,7 +403,17 @@ class BasicAsyncAPIClient:
 
         refresh_content: Callable[[], Awaitable[str | bytes]] | None = None
         if refresh_json is not None:
-            refresh_content = functools.partial(self._dump_refreshed_json, refresh_json, full_headers)
+            get_new_json = refresh_json
+
+            async def dump_new_json() -> str | bytes:
+                # We keep 'json' in sync with what is actually sent, so that error handling and logging show it:
+                nonlocal json
+                json = await get_new_json()
+                new_content = self._handle_json_dump(json, full_headers)
+                assert new_content is not None
+                return new_content
+
+            refresh_content = dump_new_json
 
         http_client = self._select_async_http_client(is_retryable)
         try:
@@ -513,11 +523,6 @@ class BasicAsyncAPIClient:
             f"{res.http_version} {res.request.method} {res.url} {res.status_code}",
             extra=drop_none_values(extra),
         )
-
-    async def _dump_refreshed_json(
-        self, refresh_json: Callable[[], Awaitable[dict[str, Any]]], full_headers: MutableMapping[str, str]
-    ) -> bytes | str:
-        return cast(bytes | str, self._handle_json_dump(await refresh_json(), full_headers))
 
     @staticmethod
     def _handle_json_dump(json: dict[str, Any] | None, full_headers: MutableMapping[str, str]) -> bytes | str | None:
