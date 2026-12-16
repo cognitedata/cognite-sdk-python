@@ -10,8 +10,8 @@ from cognite.client.data_classes.integrations.config import (
     ConfigRevisionMetadataList,
     ConfigRevisionWrite,
 )
-from cognite.client.exceptions import CogniteAPIError
-from cognite.client.utils._auxiliary import drop_none_values
+from cognite.client.exceptions import CogniteNotFoundError
+from cognite.client.utils._auxiliary import drop_none_values, is_unlimited
 from cognite.client.utils._experimental import FeaturePreviewWarning
 
 if TYPE_CHECKING:
@@ -78,6 +78,8 @@ class IntegrationConfigAPI(APIClient):
                 >>> res = client.integrations.config.retrieve("my-integration")
         """
         self._warning.warn()
+        # TODO: Use self._retrieve once it supports identifier=None (this endpoint takes externalId/revision as
+        # query params instead of a path segment).
         try:
             response = await self._get(
                 self._RESOURCE_PATH,
@@ -85,10 +87,8 @@ class IntegrationConfigAPI(APIClient):
                 headers=self._beta_version_header(),
                 semaphore=self._get_semaphore("read"),
             )
-        except CogniteAPIError as e:
-            if e.code == 404:
-                return None
-            raise
+        except CogniteNotFoundError:
+            return None
         return ConfigRevision._load(response.json())
 
     async def list(self, external_id: str | None = None, limit: int = DEFAULT_LIMIT_READ) -> ConfigRevisionMetadataList:
@@ -103,10 +103,10 @@ class IntegrationConfigAPI(APIClient):
 
         Args:
             external_id (str | None): Only return config revisions for the integration with this external id.
-            limit (int): Maximum number of config revisions to return, between 1 and 100. Defaults to 25. Since the endpoint returns at most 100 revisions, -1, float("inf") and None are not supported.
+            limit (int): Maximum number of config revisions to return, at most 100. Defaults to 25.
 
         Raises:
-            ValueError: If `limit` is not an integer between 1 and 100.
+            ValueError: If `limit` is unlimited (None, -1 or inf) or greater than 100.
 
         Returns:
             ConfigRevisionMetadataList: List of configuration revision metadata
@@ -120,10 +120,8 @@ class IntegrationConfigAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.integrations.config.list(external_id="my-integration")
         """
-        if not isinstance(limit, int) or isinstance(limit, bool) or not 1 <= limit <= self._LIST_LIMIT:
-            raise ValueError(
-                f"limit must be an integer between 1 and {self._LIST_LIMIT} (the maximum this endpoint returns), got {limit!r}"
-            )
+        if is_unlimited(limit) or limit > self._LIST_LIMIT:
+            raise ValueError(f"limit must be at most {self._LIST_LIMIT} for this endpoint, got {limit!r}")
         self._warning.warn()
         return await self._list(
             method="GET",

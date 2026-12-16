@@ -81,10 +81,10 @@ class SyncIntegrationConfigAPI(SyncAPIClient):
 
         Args:
             external_id (str | None): Only return config revisions for the integration with this external id.
-            limit (int): Maximum number of config revisions to return, between 1 and 100. Defaults to 25. Since the endpoint returns at most 100 revisions, -1, float("inf") and None are not supported.
+            limit (int): Maximum number of config revisions to return, at most 100. Defaults to 25.
 
         Raises:
-            ValueError: If `limit` is not an integer between 1 and 100.
+            ValueError: If `limit` is unlimited (None, -1 or inf) or greater than 100.
 
         Returns:
             ConfigRevisionMetadataList: List of configuration revision metadata

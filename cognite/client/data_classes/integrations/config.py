@@ -3,13 +3,7 @@ from __future__ import annotations
 from abc import ABC
 from typing import Any, Self
 
-from cognite.client.data_classes._base import (
-    CogniteResource,
-    CogniteResourceList,
-    ExternalIDTransformerMixin,
-    WriteableCogniteResource,
-)
-from cognite.client.utils._identifier import InstanceId
+from cognite.client.data_classes._base import CogniteResource, CogniteResourceList, WriteableCogniteResource
 
 
 class ConfigRevisionCore(WriteableCogniteResource["ConfigRevisionWrite"], ABC):
@@ -128,40 +122,5 @@ class ConfigRevisionMetadata(CogniteResource):
         )
 
 
-class ConfigRevisionMetadataList(CogniteResourceList[ConfigRevisionMetadata], ExternalIDTransformerMixin):
+class ConfigRevisionMetadataList(CogniteResourceList[ConfigRevisionMetadata]):
     _RESOURCE = ConfigRevisionMetadata
-
-    def get(
-        self,
-        id: int | None = None,
-        external_id: str | None = None,
-        instance_id: InstanceId | tuple[str, str] | None = None,
-        revision: int | None = None,
-    ) -> ConfigRevisionMetadata | None:
-        """Get a config revision from this list by external id and, optionally, revision number.
-
-        An external id is not unique in this list, as it holds one entry per revision. If `revision` is not given,
-        the latest revision for the external id is returned.
-
-        Args:
-            id (int | None): Not supported, config revisions have no internal id.
-            external_id (str | None): The external id of the integration to get a config revision for.
-            instance_id (InstanceId | tuple[str, str] | None): Not supported, config revisions have no instance id.
-            revision (int | None): The revision number to get. Defaults to the latest revision for the external id.
-
-        Raises:
-            ValueError: If `id` or `instance_id` is given, or if neither `external_id` nor `revision` lookup is possible.
-
-        Returns:
-            ConfigRevisionMetadata | None: The requested config revision if present, otherwise None.
-        """
-        if id is not None or instance_id is not None:
-            raise ValueError("Config revisions can only be looked up by 'external_id' (and optionally 'revision').")
-        if external_id is None:
-            raise ValueError("'external_id' is required to look up a config revision.")
-        matches = [
-            item
-            for item in self.data
-            if item.external_id == external_id and (revision is None or item.revision == revision)
-        ]
-        return max(matches, key=lambda item: item.revision, default=None)

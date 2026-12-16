@@ -33,6 +33,7 @@ from cognite.client.data_classes.data_modeling.instances import (
 from cognite.client.data_classes.datapoints import Datapoint, DatapointsArrayList, DatapointsList
 from cognite.client.data_classes.datapoints_subscriptions import SubscriptionDatapoints
 from cognite.client.data_classes.geospatial import FeatureListCore
+from cognite.client.data_classes.integrations import ConfigRevisionMetadataList
 from cognite.client.data_classes.principals import PrincipalList
 from cognite.client.data_classes.raw import RowCore, RowListCore
 from cognite.client.utils._auxiliary import all_subclasses
@@ -76,7 +77,7 @@ def test_ensure_identifier_mixins(lst_cls: type[CogniteResourceList]) -> None:
     # TODO: Data Modeling uses "as_ids()" even though existing classes use the same for "integer internal ids"
     if "data_modeling" in str(lst_cls):
         return
-    elif lst_cls in {DatapointsList, DatapointsArrayList}:  # May contain duplicates
+    elif lst_cls in {DatapointsList, DatapointsArrayList, ConfigRevisionMetadataList}:  # May contain duplicates
         return
 
     bases = lst_cls.__mro__
