@@ -127,6 +127,18 @@ class TestIntegrationConfig:
         assert requests[0].url.params["externalId"] == "my-integration"
         assert requests[0].url.params["limit"] == expected_limit
 
+    def test_list_truncates_to_limit(
+        self, cognite_client: CogniteClient, httpx2_mock: HTTPXMock, revisions_url: re.Pattern[str]
+    ) -> None:
+        # The API may return more items than the requested limit
+        items = [{**CONFIG_REVISION_METADATA_RESPONSE, "revision": rev} for rev in (3, 2, 1)]
+        httpx2_mock.add_response(method="GET", url=revisions_url, json={"items": items})
+
+        res = cognite_client.integrations.config.list(external_id="my-integration", limit=2)
+
+        assert isinstance(res, ConfigRevisionMetadataList)
+        assert [r.revision for r in res] == [3, 2]
+
     @pytest.mark.parametrize("limit", [-1, float("inf"), None, 101])
     def test_list_invalid_limit_raises_without_request(
         self, cognite_client: CogniteClient, httpx2_mock: HTTPXMock, limit: int | float | None

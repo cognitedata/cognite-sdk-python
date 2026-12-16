@@ -123,7 +123,7 @@ class IntegrationConfigAPI(APIClient):
         if is_unlimited(limit) or limit > self._LIST_LIMIT:
             raise ValueError(f"limit must be at most {self._LIST_LIMIT} for this endpoint, got {limit!r}")
         self._warning.warn()
-        return await self._list(
+        revisions = await self._list(
             method="GET",
             url_path=f"{self._RESOURCE_PATH}/revisions",
             list_cls=ConfigRevisionMetadataList,
@@ -132,3 +132,5 @@ class IntegrationConfigAPI(APIClient):
             filter=drop_none_values({"externalId": external_id}),
             headers=self._beta_version_header(),
         )
+        # The API may return more items than requested, so we enforce the limit client-side:
+        return revisions[:limit]
