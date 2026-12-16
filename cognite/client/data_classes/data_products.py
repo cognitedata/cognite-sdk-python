@@ -375,6 +375,81 @@ class DataProductVersion(WriteableCogniteResource["DataProductVersionWrite"]):
         )
 
 
+class DataProductVersionUpdate(CogniteUpdate):
+    """Changes to apply to a data product version.
+
+    Args:
+        version (str): The semantic version of the data product version to update.
+    """
+
+    def __init__(self, version: str) -> None:
+        super().__init__()
+        self.version = version
+
+    class _StatusUpdate(CognitePrimitiveUpdate):
+        def set(self, value: DataProductVersionStatus) -> DataProductVersionUpdate:
+            return self._set(value)
+
+    class _PrimitiveUpdate(CognitePrimitiveUpdate):
+        def set(self, value: str | None) -> DataProductVersionUpdate:
+            return self._set(value)
+
+    class _ViewsUpdate(CogniteListUpdate):
+        def add(self, value: Sequence[ViewId]) -> DataProductVersionUpdate:
+            return self._add([view.dump(include_type=False) for view in value])
+
+    class _TermUpdate:
+        def __init__(self, update_object: DataProductVersionUpdate, name: str) -> None:
+            self._update_object = update_object
+            self._name = name
+
+        def set(self, value: str | None) -> DataProductVersionUpdate:
+            terms = self._update_object._update_object.setdefault("terms", {"modify": {}})
+            terms["modify"][self._name] = {"setNull": True} if value is None else {"set": value}
+            return self._update_object
+
+    class _TermsUpdate:
+        def __init__(self, update_object: DataProductVersionUpdate) -> None:
+            self._update_object = update_object
+
+        @property
+        def usage(self) -> DataProductVersionUpdate._TermUpdate:
+            return DataProductVersionUpdate._TermUpdate(self._update_object, "usage")
+
+        @property
+        def limitations(self) -> DataProductVersionUpdate._TermUpdate:
+            return DataProductVersionUpdate._TermUpdate(self._update_object, "limitations")
+
+    @property
+    def status(self) -> _StatusUpdate:
+        return DataProductVersionUpdate._StatusUpdate(self, "status")
+
+    @property
+    def description(self) -> _PrimitiveUpdate:
+        return DataProductVersionUpdate._PrimitiveUpdate(self, "description")
+
+    @property
+    def terms(self) -> _TermsUpdate:
+        return DataProductVersionUpdate._TermsUpdate(self)
+
+    @property
+    def views(self) -> _ViewsUpdate:
+        """Views can only be added, not removed or modified."""
+        return DataProductVersionUpdate._ViewsUpdate(self, "views")
+
+    @classmethod
+    def _get_update_properties(cls, item: CogniteResource | None = None) -> list[PropertySpec]:
+        return [
+            PropertySpec("status", is_nullable=False),
+            PropertySpec("description", is_nullable=True),
+            PropertySpec("terms", is_object=True, is_nullable=False),
+            PropertySpec("views", is_list=True),
+        ]
+
+    def dump(self, camel_case: Literal[True] = True) -> dict[str, Any]:
+        return {"version": self.version, "update": self._update_object}
+
+
 class DataProductVersionWriteList(CogniteResourceList[DataProductVersionWrite]):
     _RESOURCE = DataProductVersionWrite
 
