@@ -483,7 +483,7 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
         source_nonce (NonceCredentials | None): Single use credentials to bind to a CDF session for reading.
         destination_nonce (NonceCredentials | None): Single use credentials to bind to a CDF session for writing.
         tags (list[str] | None): No description.
-        data_domain_external_id (str | None): The external ID of the data domain this transformation belongs to. Leave out (None) for the "UNGOVERNED" data domain. `Transformation.as_write()` leaves it out for a transformation in that data domain.
+        data_domain_external_id (str | None): The external ID of the data domain this transformation belongs to. Leave out (None) for the "UNGOVERNED" data domain.
     """
 
     def __init__(
