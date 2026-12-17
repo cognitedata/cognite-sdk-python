@@ -65,6 +65,7 @@ from cognite.client.data_classes.filters import Filter
 from cognite.client.data_classes.hosted_extractors.jobs import BodyLoad, NextUrlLoad, RestConfig
 from cognite.client.data_classes.simulators.routine_revisions import SimulatorRoutineStepArguments
 from cognite.client.data_classes.simulators.runs import SimulationRunWrite
+from cognite.client.data_classes.transformations.externaldata import ExternalDataSourceWrite
 from cognite.client.data_classes.transformations.notifications import TransformationNotificationWrite
 from cognite.client.data_classes.transformations.schedules import TransformationScheduleWrite
 from cognite.client.data_classes.transformations.schema import TransformationSchemaUnknownType
@@ -430,6 +431,9 @@ class FakeCogniteResourceGenerator:
             # A TimeRange takes at most one lower ('gte' or 'gt') and one upper ('lte' or 'lt') bound
             keyword_arguments.pop("gt", None)
             keyword_arguments.pop("lt", None)
+        elif issubclass(resource_cls, ExternalDataSourceWrite):
+            # A data source is either in a data set or in a data domain, never both
+            keyword_arguments["data_set_id"] = None
         elif resource_cls is Relationship and not skip_defaulted_args:
             # Relationship must set the source and target type consistently with the source and target
             keyword_arguments["source_type"] = type(keyword_arguments["source"]).__name__

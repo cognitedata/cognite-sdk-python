@@ -69,9 +69,12 @@ def snowflake_read_item() -> dict[str, Any]:
     }
 
 
-def make_snowflake_write_source(external_id: str) -> SnowflakeExternalDataSourceWrite:
+def make_snowflake_write_source(
+    external_id: str, data_domain_external_id: str | None = None
+) -> SnowflakeExternalDataSourceWrite:
     return SnowflakeExternalDataSourceWrite(
         external_id=external_id,
+        data_domain_external_id=data_domain_external_id,
         expiry_time=1700000000000,
         settings=SnowflakeSettingsWrite(
             credentials=SnowflakeCredentialsWrite(
@@ -82,11 +85,14 @@ def make_snowflake_write_source(external_id: str) -> SnowflakeExternalDataSource
     )
 
 
-def make_write_source(external_id: str) -> OneLakeExternalDataSourceWrite:
+def make_write_source(
+    external_id: str, data_set_id: int | None = 123456, data_domain_external_id: str | None = None
+) -> OneLakeExternalDataSourceWrite:
     return OneLakeExternalDataSourceWrite(
         external_id=external_id,
         name="Production lakehouse",
-        data_set_id=123456,
+        data_set_id=data_set_id,
+        data_domain_external_id=data_domain_external_id,
         settings=OneLakeSettingsWrite(
             credentials=OneLakeCredentialsWrite(
                 client_id="my-client-id", tenant_id="my-tenant-id", client_secret="super-secret"
@@ -302,6 +308,108 @@ class TestTransformationExternalDataSourcesAPI:
         assert data_source.settings.credentials.account_identifier == "org-account"
         assert data_source.settings.location_description.warehouse_name == "COMPUTE_WH"
         assert data_source.expiry_time == 1700000000000
+
+    @pytest.mark.parametrize(
+        "domains, expected_query",
+        [
+            ("sales", "dataDomainExternalIds=sales"),
+            (["sales", "UNGOVERNED"], "dataDomainExternalIds=sales&dataDomainExternalIds=UNGOVERNED"),
+            (("sales", "hr"), "dataDomainExternalIds=sales&dataDomainExternalIds=hr"),
+        ],
+    )
+    def test_list_sends_data_domain_filter(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        external_data_url: str,
+        onelake_read_item: dict[str, Any],
+        domains: str | list[str] | tuple[str, ...],
+        expected_query: str,
+    ) -> None:
+        item = {**onelake_read_item, "dataDomainExternalId": "sales"}
+        httpx2_mock.add_response(method="GET", status_code=200, json={"items": [item]})
+
+        result = cognite_client.transformations.external_data_sources.list(data_domain_external_ids=domains)
+
+        assert result[0].data_domain_external_id == "sales"
+        url = str(httpx2_mock.get_requests()[0].url)
+        assert expected_query in url
+
+    @pytest.mark.parametrize("domains", [None, [], ()])
+    def test_list_without_data_domains_sends_no_filter(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        onelake_read_item: dict[str, Any],
+        domains: list[str] | tuple[str, ...] | None,
+    ) -> None:
+        httpx2_mock.add_response(method="GET", status_code=200, json={"items": [onelake_read_item]})
+
+        result = cognite_client.transformations.external_data_sources.list(data_domain_external_ids=domains)
+
+        assert result[0].data_domain_external_id is None
+        assert "dataDomainExternalIds" not in httpx2_mock.get_requests()[0].url.params
+
+    def test_call_sends_data_domain_filter(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        onelake_read_item: dict[str, Any],
+    ) -> None:
+        httpx2_mock.add_response(method="GET", status_code=200, json={"items": [onelake_read_item]})
+
+        list(cognite_client.transformations.external_data_sources(data_domain_external_ids="sales"))
+
+        assert httpx2_mock.get_requests()[0].url.params.get_list("dataDomainExternalIds") == ["sales"]
+
+    @pytest.mark.parametrize("write_cls", ["onelake", "snowflake"])
+    def test_create_in_data_domain(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        external_data_url: str,
+        onelake_read_item: dict[str, Any],
+        snowflake_read_item: dict[str, Any],
+        write_cls: str,
+    ) -> None:
+        source = (
+            make_write_source("src", data_set_id=None, data_domain_external_id="sales")
+            if write_cls == "onelake"
+            else make_snowflake_write_source("src", data_domain_external_id="sales")
+        )
+        response = onelake_read_item if write_cls == "onelake" else snowflake_read_item
+        httpx2_mock.add_response(
+            method="POST",
+            url=external_data_url,
+            status_code=201,
+            json={"items": [{**response, "dataSetId": None, "dataDomainExternalId": "sales"}]},
+        )
+
+        result = cognite_client.transformations.external_data_sources.create(source)
+
+        assert result.data_domain_external_id == "sales"
+        sent = jsgz_load(httpx2_mock.get_requests()[-1].content)["items"][0]
+        assert sent["dataDomainExternalId"] == "sales"
+        assert "dataSetId" not in sent
+
+    def test_write_source_rejects_data_set_with_data_domain(self) -> None:
+        with pytest.raises(ValueError, match="cannot be combined"):
+            make_write_source("src", data_set_id=1, data_domain_external_id="sales")
+
+    def test_create_without_data_domain_sends_no_field(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        external_data_url: str,
+        onelake_read_item: dict[str, Any],
+    ) -> None:
+        httpx2_mock.add_response(
+            method="POST", url=external_data_url, status_code=201, json={"items": [onelake_read_item]}
+        )
+
+        cognite_client.transformations.external_data_sources.create(make_write_source("src"))
+
+        assert "dataDomainExternalId" not in jsgz_load(httpx2_mock.get_requests()[-1].content)["items"][0]
 
     def test_call_sends_format_filter(
         self,

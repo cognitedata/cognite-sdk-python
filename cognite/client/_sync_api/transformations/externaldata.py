@@ -34,16 +34,28 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
 
     @overload
     def __call__(
-        self, chunk_size: None = None, limit: int | None = None, format: ExternalDataSourceFormat | None = None
+        self,
+        chunk_size: None = None,
+        limit: int | None = None,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> Iterator[ExternalDataSource]: ...
 
     @overload
     def __call__(
-        self, chunk_size: int, limit: int | None = None, format: ExternalDataSourceFormat | None = None
+        self,
+        chunk_size: int,
+        limit: int | None = None,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> Iterator[ExternalDataSourceList]: ...
 
     def __call__(
-        self, chunk_size: int | None = None, limit: int | None = None, format: ExternalDataSourceFormat | None = None
+        self,
+        chunk_size: int | None = None,
+        limit: int | None = None,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> Iterator[ExternalDataSource] | Iterator[ExternalDataSourceList]:
         """
         Iterate over external data sources
@@ -54,16 +66,22 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
             chunk_size (int | None): Number of data sources to return in each chunk. Defaults to yielding one data source at a time.
             limit (int | None): Maximum number of data sources to return. Defaults to return all.
             format (ExternalDataSourceFormat | None): Only return data sources of this format ("one_lake" or "snowflake"). Defaults to all formats.
+            data_domain_external_ids (str | Sequence[str] | None): Only return data sources in these data domains. "UNGOVERNED" is the default data domain. An empty list means no filter. Requires data domains to be enabled for the project.
 
         Yields:
             ExternalDataSource | ExternalDataSourceList: yields ExternalDataSource one by one if chunk_size is not specified, else ExternalDataSourceList objects.
         """  # noqa: DOC404
         yield from SyncIterator(
-            self.__async_client.transformations.external_data_sources(chunk_size=chunk_size, limit=limit, format=format)
+            self.__async_client.transformations.external_data_sources(
+                chunk_size=chunk_size, limit=limit, format=format, data_domain_external_ids=data_domain_external_ids
+            )
         )  # type: ignore [misc]
 
     def list(
-        self, limit: int | None = DEFAULT_LIMIT_READ, format: ExternalDataSourceFormat | None = None
+        self,
+        limit: int | None = DEFAULT_LIMIT_READ,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> ExternalDataSourceList:
         """
         `List external data sources <https://api-docs.cognite.com/20230101-beta/tag/Transformation-External-Data-Sources/operation/listExternalDataSources>`_.
@@ -71,6 +89,7 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
         Args:
             limit (int | None): Maximum number of data sources to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
             format (ExternalDataSourceFormat | None): Only return data sources of this format ("one_lake" or "snowflake"). Defaults to all formats.
+            data_domain_external_ids (str | Sequence[str] | None): Only return data sources in these data domains. "UNGOVERNED" is the default data domain. An empty list means no filter. Requires data domains to be enabled for the project.
 
         Returns:
             ExternalDataSourceList: List of external data sources.
@@ -90,6 +109,18 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
                 ...     format="snowflake"
                 ... )
 
+            List only the data sources in some data domains:
+
+                >>> in_domains = client.transformations.external_data_sources.list(
+                ...     data_domain_external_ids=["my-domain", "other-domain"]
+                ... )
+
+            List only the data sources in ungoverned domain:
+
+                >>> ungoverned = client.transformations.external_data_sources.list(
+                ...     data_domain_external_ids="UNGOVERNED"
+                ... )
+
             Iterate over data sources, one-by-one:
 
                 >>> for data_source in client.transformations.external_data_sources():
@@ -100,7 +131,11 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
                 >>> for data_source_list in client.transformations.external_data_sources(chunk_size=25):
                 ...     data_source_list  # do something with the data sources
         """
-        return run_sync(self.__async_client.transformations.external_data_sources.list(limit=limit, format=format))
+        return run_sync(
+            self.__async_client.transformations.external_data_sources.list(
+                limit=limit, format=format, data_domain_external_ids=data_domain_external_ids
+            )
+        )
 
     @overload
     def retrieve(self, external_id: str, ignore_unknown_ids: bool = False) -> ExternalDataSource | None: ...
@@ -163,6 +198,9 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
         Both OneLake and Snowflake data sources can be created, also in the same call. For Snowflake, the client sends
         no keys: the server generates the key pair and only the public key is returned, which you must register with
         the Snowflake user. ``expiry_time`` is required for Snowflake and not allowed for OneLake.
+
+        To create a data source in a data domain, set ``data_domain_external_id`` instead of ``data_set_id``. This requires
+        data domains to be enabled for the project and WRITE access to the data domain.
 
         Fails with a 409 if any external ID in the request already exists for the project; no items
         are created in that case. To modify an existing data source, delete it and create a replacement.

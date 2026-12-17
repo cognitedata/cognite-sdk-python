@@ -280,14 +280,24 @@ class ExternalDataSourceWrite(CogniteResource, ABC):
         external_id (str): External ID for the data source. Must be unique.
         name (str | None): Display name for the external data source.
         data_set_id (int | None): Data set ID for ACL scoping.
+        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Leave out to create it in the "UNGOVERNED" data domain. Can't be combined with `data_set_id`. Requires data domains to be enabled for the project.
     """
 
     _format: ClassVar[str]
 
-    def __init__(self, external_id: str, name: str | None = None, data_set_id: int | None = None) -> None:
+    def __init__(
+        self,
+        external_id: str,
+        name: str | None = None,
+        data_set_id: int | None = None,
+        data_domain_external_id: str | None = None,
+    ) -> None:
+        if data_set_id is not None and data_domain_external_id is not None:
+            raise ValueError("data_set_id and data_domain_external_id cannot be combined.")
         self.external_id = external_id
         self.name = name
         self.data_set_id = data_set_id
+        self.data_domain_external_id = data_domain_external_id
 
     @classmethod
     @abstractmethod
@@ -328,6 +338,7 @@ class OneLakeExternalDataSourceWrite(ExternalDataSourceWrite):
         settings (OneLakeSettingsWrite): OneLake credentials and location.
         name (str | None): Display name for the external data source.
         data_set_id (int | None): Data set ID for ACL scoping.
+        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Remove this field to create it in the "UNGOVERNED" data domain.
 
     Examples:
 
@@ -366,8 +377,11 @@ class OneLakeExternalDataSourceWrite(ExternalDataSourceWrite):
         settings: OneLakeSettingsWrite,
         name: str | None = None,
         data_set_id: int | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
-        super().__init__(external_id=external_id, name=name, data_set_id=data_set_id)
+        super().__init__(
+            external_id=external_id, name=name, data_set_id=data_set_id, data_domain_external_id=data_domain_external_id
+        )
         self.settings = settings
 
     @classmethod
@@ -377,6 +391,7 @@ class OneLakeExternalDataSourceWrite(ExternalDataSourceWrite):
             settings=OneLakeSettingsWrite._load(resource["settings"]),
             name=resource.get("name"),
             data_set_id=resource.get("dataSetId"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -399,6 +414,7 @@ class SnowflakeExternalDataSourceWrite(ExternalDataSourceWrite):
             Required. Must be within one year from now; the API rejects later values.
         name (str | None): Display name for the external data source.
         data_set_id (int | None): Data set ID for ACL scoping.
+        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Remove this field to create it in the "UNGOVERNED" data domain.
 
     Examples:
 
@@ -439,8 +455,11 @@ class SnowflakeExternalDataSourceWrite(ExternalDataSourceWrite):
         expiry_time: int,
         name: str | None = None,
         data_set_id: int | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
-        super().__init__(external_id=external_id, name=name, data_set_id=data_set_id)
+        super().__init__(
+            external_id=external_id, name=name, data_set_id=data_set_id, data_domain_external_id=data_domain_external_id
+        )
         self.settings = settings
         self.expiry_time = expiry_time
 
@@ -452,6 +471,7 @@ class SnowflakeExternalDataSourceWrite(ExternalDataSourceWrite):
             expiry_time=resource["expiryTime"],
             name=resource.get("name"),
             data_set_id=resource.get("dataSetId"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -475,6 +495,7 @@ class ExternalDataSource(WriteableCogniteResource[ExternalDataSourceWrite], ABC)
         last_updated_time (int): Time the resource was last updated (milliseconds since epoch).
         name (str | None): Display name for the external data source. Omitted when no name is set.
         data_set_id (int | None): Data set ID for ACL scoping.
+        data_domain_external_id (str | None): The external ID of the data domain the data source belongs to. Only returned when data domains are enabled for the project.
     """
 
     _format: ClassVar[str]
@@ -486,12 +507,14 @@ class ExternalDataSource(WriteableCogniteResource[ExternalDataSourceWrite], ABC)
         last_updated_time: int,
         name: str | None = None,
         data_set_id: int | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
         self.external_id = external_id
         self.created_time = created_time
         self.last_updated_time = last_updated_time
         self.name = name
         self.data_set_id = data_set_id
+        self.data_domain_external_id = data_domain_external_id
 
     @classmethod
     @abstractmethod
@@ -538,6 +561,7 @@ class OneLakeExternalDataSource(ExternalDataSource):
         last_updated_time (int): Time the resource was last updated (milliseconds since epoch).
         name (str | None): Display name for the external data source. Omitted when no name is set.
         data_set_id (int | None): Data set ID for ACL scoping.
+        data_domain_external_id (str | None): The external ID of the data domain the data source belongs to. Only returned when data domains are enabled for the project.
     """
 
     _format: ClassVar[str] = ONE_LAKE_FORMAT
@@ -550,6 +574,7 @@ class OneLakeExternalDataSource(ExternalDataSource):
         last_updated_time: int,
         name: str | None = None,
         data_set_id: int | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
         super().__init__(
             external_id=external_id,
@@ -557,6 +582,7 @@ class OneLakeExternalDataSource(ExternalDataSource):
             last_updated_time=last_updated_time,
             name=name,
             data_set_id=data_set_id,
+            data_domain_external_id=data_domain_external_id,
         )
         self.settings = settings
 
@@ -569,6 +595,7 @@ class OneLakeExternalDataSource(ExternalDataSource):
             last_updated_time=resource["lastUpdatedTime"],
             name=resource.get("name"),
             data_set_id=resource.get("dataSetId"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -591,6 +618,7 @@ class SnowflakeExternalDataSource(ExternalDataSource):
         name (str | None): Display name for the external data source. Omitted when no name is set.
         data_set_id (int | None): Data set ID for ACL scoping.
         expiry_time (int | None): Time when the data source's credentials expire (milliseconds since epoch).
+        data_domain_external_id (str | None): The external ID of the data domain the data source belongs to. Only returned when data domains are enabled for the project.
     """
 
     _format: ClassVar[str] = SNOWFLAKE_FORMAT
@@ -604,6 +632,7 @@ class SnowflakeExternalDataSource(ExternalDataSource):
         name: str | None = None,
         data_set_id: int | None = None,
         expiry_time: int | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
         super().__init__(
             external_id=external_id,
@@ -611,6 +640,7 @@ class SnowflakeExternalDataSource(ExternalDataSource):
             last_updated_time=last_updated_time,
             name=name,
             data_set_id=data_set_id,
+            data_domain_external_id=data_domain_external_id,
         )
         self.settings = settings
         self.expiry_time = expiry_time
@@ -624,6 +654,7 @@ class SnowflakeExternalDataSource(ExternalDataSource):
             last_updated_time=resource["lastUpdatedTime"],
             name=resource.get("name"),
             data_set_id=resource.get("dataSetId"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
             expiry_time=resource.get("expiryTime"),
         )
 
