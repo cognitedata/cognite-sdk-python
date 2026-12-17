@@ -340,7 +340,10 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
             source_nonce=self.source_nonce,
             destination_nonce=self.destination_nonce,
             tags=self.tags,
-            data_domain_external_id=self.data_domain_external_id,
+            # The default data domain can't be sent explicitly, so it is unset: leaving it out means "UNGOVERNED"
+            data_domain_external_id=None
+            if self.data_domain_external_id == "UNGOVERNED"
+            else self.data_domain_external_id,
         )
 
     @property
@@ -480,7 +483,7 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
         source_nonce (NonceCredentials | None): Single use credentials to bind to a CDF session for reading.
         destination_nonce (NonceCredentials | None): Single use credentials to bind to a CDF session for writing.
         tags (list[str] | None): No description.
-        data_domain_external_id (str | None): The external ID of the data domain this transformation belongs to.
+        data_domain_external_id (str | None): The external ID of the data domain this transformation belongs to. Leave out (None) for the "UNGOVERNED" data domain.
     """
 
     def __init__(

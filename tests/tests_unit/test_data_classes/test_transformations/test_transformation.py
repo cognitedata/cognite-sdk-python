@@ -33,3 +33,15 @@ def test_update_data_domain_external_id(value: str | None, expected: dict[str, o
     update = TransformationUpdate(external_id="my-transformation").data_domain_external_id.set(value)
 
     assert update.dump()["update"] == {"dataDomainExternalId": expected}
+
+
+@pytest.mark.parametrize(
+    "domain, expected",
+    [("my-domain", "my-domain"), ("UNGOVERNED", None), (None, None)],
+)
+@pytest.mark.dsl  # requirement when using FakeCogniteResourceGenerator
+def test_as_write_unsets_the_default_data_domain(domain: str | None, expected: str | None) -> None:
+    transformation = FakeCogniteResourceGenerator().create_instance(Transformation)
+    transformation.data_domain_external_id = domain
+
+    assert transformation.as_write().data_domain_external_id == expected

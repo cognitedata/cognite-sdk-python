@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from cognite.client.data_classes.integrations import (
+    ConfigRevision,
     Extractor,
     Integration,
     IntegrationError,
@@ -130,6 +131,22 @@ class TestSyncResult:
 
         assert loaded.history is None
         assert loaded.errors is None
+
+
+class TestConfigRevision:
+    def test_as_write(self) -> None:
+        loaded = ConfigRevision(
+            external_id="my-integration",
+            revision=3,
+            created_time=1,
+            last_updated_time=2,
+            config="key: value",
+            description="A config revision",
+        )
+        write = loaded.as_write()
+        assert write.external_id == "my-integration"
+        assert write.config == "key: value"
+        assert write.description == "A config revision"
 
 
 def test_extractor_load_dump() -> None:

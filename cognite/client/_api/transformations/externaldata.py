@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Sequence
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING, Any, overload
 
 from cognite.client._api_client import APIClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
@@ -15,6 +15,7 @@ from cognite.client.data_classes.transformations.externaldata import (
     ExternalDataSourceUsability,
     ExternalDataSourceWrite,
 )
+from cognite.client.utils._auxiliary import wrap_single
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import IdentifierSequence
 from cognite.client.utils.useful_types import SequenceNotStr
@@ -45,18 +46,41 @@ class TransformationExternalDataSourcesAPI(APIClient):
         )
         self._RETRIEVE_LIMIT = 100  # ExternalDataSource.ByIds.maxItemsPerRequest
 
+    @staticmethod
+    def _list_params(
+        format: ExternalDataSourceFormat | None, data_domain_external_ids: str | Sequence[str] | None
+    ) -> dict[str, Any] | None:
+        params: dict[str, Any] = {}
+        if format:
+            params["format"] = format
+        if data_domain_external_ids:  # None or empty means no filter
+            params["dataDomainExternalIds"] = wrap_single(data_domain_external_ids)
+        return params or None
+
     @overload
     def __call__(
-        self, chunk_size: None = None, limit: int | None = None, format: ExternalDataSourceFormat | None = None
+        self,
+        chunk_size: None = None,
+        limit: int | None = None,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> AsyncIterator[ExternalDataSource]: ...
 
     @overload
     def __call__(
-        self, chunk_size: int, limit: int | None = None, format: ExternalDataSourceFormat | None = None
+        self,
+        chunk_size: int,
+        limit: int | None = None,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> AsyncIterator[ExternalDataSourceList]: ...
 
     async def __call__(
-        self, chunk_size: int | None = None, limit: int | None = None, format: ExternalDataSourceFormat | None = None
+        self,
+        chunk_size: int | None = None,
+        limit: int | None = None,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> AsyncIterator[ExternalDataSource] | AsyncIterator[ExternalDataSourceList]:
         """Iterate over external data sources
 
@@ -66,6 +90,7 @@ class TransformationExternalDataSourcesAPI(APIClient):
             chunk_size (int | None): Number of data sources to return in each chunk. Defaults to yielding one data source at a time.
             limit (int | None): Maximum number of data sources to return. Defaults to return all.
             format (ExternalDataSourceFormat | None): Only return data sources of this format ("one_lake" or "snowflake"). Defaults to all formats.
+            data_domain_external_ids (str | Sequence[str] | None): Only return data sources in these data domains. "UNGOVERNED" is the default data domain. An empty list means no filter. Requires data domains to be enabled for the project.
 
         Yields:
             ExternalDataSource | ExternalDataSourceList: yields ExternalDataSource one by one if chunk_size is not specified, else ExternalDataSourceList objects.
@@ -78,18 +103,22 @@ class TransformationExternalDataSourcesAPI(APIClient):
             method="GET",
             chunk_size=chunk_size,
             limit=limit,
-            other_params={"format": format} if format else None,
+            other_params=self._list_params(format, data_domain_external_ids),
         ):
             yield item
 
     async def list(
-        self, limit: int | None = DEFAULT_LIMIT_READ, format: ExternalDataSourceFormat | None = None
+        self,
+        limit: int | None = DEFAULT_LIMIT_READ,
+        format: ExternalDataSourceFormat | None = None,
+        data_domain_external_ids: str | Sequence[str] | None = None,
     ) -> ExternalDataSourceList:
         """`List external data sources <https://api-docs.cognite.com/20230101-beta/tag/Transformation-External-Data-Sources/operation/listExternalDataSources>`_.
 
         Args:
             limit (int | None): Maximum number of data sources to return. Defaults to 25. Set to -1, float("inf") or None to return all items.
             format (ExternalDataSourceFormat | None): Only return data sources of this format ("one_lake" or "snowflake"). Defaults to all formats.
+            data_domain_external_ids (str | Sequence[str] | None): Only return data sources in these data domains. "UNGOVERNED" is the default data domain. An empty list means no filter. Requires data domains to be enabled for the project.
 
         Returns:
             ExternalDataSourceList: List of external data sources.
@@ -109,6 +138,18 @@ class TransformationExternalDataSourcesAPI(APIClient):
                 ...     format="snowflake"
                 ... )
 
+            List only the data sources in some data domains:
+
+                >>> in_domains = client.transformations.external_data_sources.list(
+                ...     data_domain_external_ids=["my-domain", "other-domain"]
+                ... )
+
+            List only the data sources in ungoverned domain:
+
+                >>> ungoverned = client.transformations.external_data_sources.list(
+                ...     data_domain_external_ids="UNGOVERNED"
+                ... )
+
             Iterate over data sources, one-by-one:
 
                 >>> for data_source in client.transformations.external_data_sources():
@@ -125,7 +166,7 @@ class TransformationExternalDataSourcesAPI(APIClient):
             list_cls=ExternalDataSourceList,
             resource_cls=ExternalDataSource,  # type: ignore[type-abstract]
             limit=limit,
-            other_params={"format": format} if format else None,
+            other_params=self._list_params(format, data_domain_external_ids),
         )
 
     @overload
@@ -189,6 +230,9 @@ class TransformationExternalDataSourcesAPI(APIClient):
         Both OneLake and Snowflake data sources can be created, also in the same call. For Snowflake, the client sends
         no keys: the server generates the key pair and only the public key is returned, which you must register with
         the Snowflake user. ``expiry_time`` is required for Snowflake and not allowed for OneLake.
+
+        To create a data source in a data domain, set ``data_domain_external_id`` instead of ``data_set_id``. This requires
+        data domains to be enabled for the project and WRITE access to the data domain.
 
         Fails with a 409 if any external ID in the request already exists for the project; no items
         are created in that case. To modify an existing data source, delete it and create a replacement.
