@@ -112,7 +112,13 @@ class SyncTransformationExternalDataSourcesAPI(SyncAPIClient):
             List only the data sources in some data domains:
 
                 >>> in_domains = client.transformations.external_data_sources.list(
-                ...     data_domain_external_ids=["my-domain", "UNGOVERNED"]
+                ...     data_domain_external_ids=["my-domain", "other-domain"]
+                ... )
+
+            List only the data sources in ungoverned domain:
+
+                >>> ungoverned = client.transformations.external_data_sources.list(
+                ...     data_domain_external_ids="UNGOVERNED"
                 ... )
 
             Iterate over data sources, one-by-one:
