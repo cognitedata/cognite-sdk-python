@@ -144,16 +144,35 @@ class TestSplitIntoRequestsAsSent:
         assert ["p", "r", "q"] not in measured
 
 
-def _cohort(name: str, n_series: int) -> ForecastInput:
-    return ForecastInput(0, 60_000, [ForecastInputSeries(f"{name}-{i}", [1.0, 2.0]) for i in range(n_series)], name)
+def _cohort(name: str | None, n_series: int, labels: Sequence[str] | None = None) -> ForecastInput:
+    labels = labels or [f"{name}-{i}" for i in range(n_series)]
+    return ForecastInput(0, 60_000, [ForecastInputSeries(label, [1.0, 2.0]) for label in labels], name)
 
 
-def _split_cohorts(cohorts: list[ForecastInput]) -> list[list[ForecastInput]]:
-    validate_cohorts(cohorts)
-    return pack_cohort_requests(cohorts)
+class TestValidateCohorts:
+    def test_valid_cohorts_pass(self) -> None:
+        validate_cohorts([_cohort("a", 1), _cohort("b", MAX_SERIES_PER_REQUEST)])
+
+    def test_same_label_in_different_cohorts_is_allowed(self) -> None:
+        validate_cohorts([_cohort("a", 1, labels=["x"]), _cohort("b", 1, labels=["x"])])
+
+    @pytest.mark.parametrize("name, message", [("train-a", "Cohort 'train-a'"), (None, "Cohort at position 1")])
+    def test_repeated_label_within_a_cohort_is_rejected(self, name: str | None, message: str) -> None:
+        with pytest.raises(ValueError, match=rf"{message} has duplicated labels: \['x'\]"):
+            validate_cohorts([_cohort("other", 1), _cohort(name, 2, labels=["x", "x"])])
+
+    @pytest.mark.parametrize("name, message", [("train-a", "Cohort 'train-a'"), (None, "Cohort at position 0")])
+    def test_cohort_with_too_many_series_is_rejected(self, name: str | None, message: str) -> None:
+        with pytest.raises(ValueError, match=f"{message} has 33 series"):
+            validate_cohorts([_cohort(name, MAX_SERIES_PER_REQUEST + 1)])
+
+    def test_cohort_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(utils, "cohort_size_as_sent", lambda group: 6 * 2**20)
+        with pytest.raises(ValueError, match=r"Cohort 'big' is 6\.0 MiB as sent"):
+            validate_cohorts([_cohort("big", 1)])
 
 
-class TestSplitCohortsIntoRequests:
+class TestPackCohortRequests:
     @pytest.mark.parametrize("seed", range(50))
     def test_respects_limits_and_keeps_cohorts_whole_and_in_order(
         self, seed: int, monkeypatch: pytest.MonkeyPatch
@@ -169,16 +188,18 @@ class TestSplitCohortsIntoRequests:
 
         monkeypatch.setattr(utils, "cohort_size_as_sent", size_of)
 
-        requests = _split_cohorts(cohorts)
+        requests = pack_cohort_requests(cohorts)
 
         assert [c for r in requests for c in r] == cohorts
         assert all(sum(len(c.series) for c in r) <= MAX_SERIES_PER_REQUEST for r in requests)
         assert all(size_of(r) <= MAX_REQUEST_BYTES for r in requests)
 
-    def test_cohort_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(utils, "cohort_size_as_sent", lambda group: 6 * 2**20)
-        with pytest.raises(ValueError, match=r"Cohort 'big' is 6\.0 MiB as sent"):
-            _split_cohorts([_cohort("big", 1)])
+    def test_fills_requests_up_to_the_series_limit(self) -> None:
+        cohorts = [_cohort(f"c{i}", 10) for i in range(5)]
+
+        requests = pack_cohort_requests(cohorts)
+
+        assert [[c.cohort for c in r] for r in requests] == [["c0", "c1", "c2"], ["c3", "c4"]]
 
     @pytest.mark.parametrize("gzip_disabled", [False, True], ids=["gzip", "no-gzip"])
     @pytest.mark.parametrize(
@@ -191,7 +212,7 @@ class TestSplitCohortsIntoRequests:
         x, y = _cohort("x", 3), _cohort("y", 2)
         monkeypatch.setattr(utils, "MAX_REQUEST_BYTES", utils.cohort_size_as_sent([x, y]) - bytes_over)
 
-        assert [[c.cohort for c in r] for r in _split_cohorts([x, y])] == expected
+        assert [[c.cohort for c in r] for r in pack_cohort_requests([x, y])] == expected
 
     def test_empty_input_returns_no_requests(self) -> None:
-        assert _split_cohorts([]) == []
+        assert pack_cohort_requests([]) == []
