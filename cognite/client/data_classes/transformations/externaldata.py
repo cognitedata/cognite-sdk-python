@@ -292,6 +292,8 @@ class ExternalDataSourceWrite(CogniteResource, ABC):
         data_set_id: int | None = None,
         data_domain_external_id: str | None = None,
     ) -> None:
+        if data_set_id is not None and data_domain_external_id is not None:
+            raise ValueError("data_set_id and data_domain_external_id cannot be combined.")
         self.external_id = external_id
         self.name = name
         self.data_set_id = data_set_id
@@ -336,7 +338,7 @@ class OneLakeExternalDataSourceWrite(ExternalDataSourceWrite):
         settings (OneLakeSettingsWrite): OneLake credentials and location.
         name (str | None): Display name for the external data source.
         data_set_id (int | None): Data set ID for ACL scoping.
-        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Leave out to create it in the "UNGOVERNED" data domain. Can't be combined with `data_set_id`. Requires data domains to be enabled for the project.
+        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Remove this field to create it in the "UNGOVERNED" data domain.
 
     Examples:
 
@@ -412,7 +414,7 @@ class SnowflakeExternalDataSourceWrite(ExternalDataSourceWrite):
             Required. Must be within one year from now; the API rejects later values.
         name (str | None): Display name for the external data source.
         data_set_id (int | None): Data set ID for ACL scoping.
-        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Leave out to create it in the "UNGOVERNED" data domain. Can't be combined with `data_set_id`. Requires data domains to be enabled for the project.
+        data_domain_external_id (str | None): The external ID of the data domain to create the data source in. Remove this field to create it in the "UNGOVERNED" data domain.
 
     Examples:
 

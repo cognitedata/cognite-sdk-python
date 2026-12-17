@@ -69,9 +69,12 @@ def snowflake_read_item() -> dict[str, Any]:
     }
 
 
-def make_snowflake_write_source(external_id: str) -> SnowflakeExternalDataSourceWrite:
+def make_snowflake_write_source(
+    external_id: str, data_domain_external_id: str | None = None
+) -> SnowflakeExternalDataSourceWrite:
     return SnowflakeExternalDataSourceWrite(
         external_id=external_id,
+        data_domain_external_id=data_domain_external_id,
         expiry_time=1700000000000,
         settings=SnowflakeSettingsWrite(
             credentials=SnowflakeCredentialsWrite(
@@ -82,11 +85,14 @@ def make_snowflake_write_source(external_id: str) -> SnowflakeExternalDataSource
     )
 
 
-def make_write_source(external_id: str) -> OneLakeExternalDataSourceWrite:
+def make_write_source(
+    external_id: str, data_set_id: int | None = 123456, data_domain_external_id: str | None = None
+) -> OneLakeExternalDataSourceWrite:
     return OneLakeExternalDataSourceWrite(
         external_id=external_id,
         name="Production lakehouse",
-        data_set_id=123456,
+        data_set_id=data_set_id,
+        data_domain_external_id=data_domain_external_id,
         settings=OneLakeSettingsWrite(
             credentials=OneLakeCredentialsWrite(
                 client_id="my-client-id", tenant_id="my-tenant-id", client_secret="super-secret"
@@ -366,9 +372,11 @@ class TestTransformationExternalDataSourcesAPI:
         snowflake_read_item: dict[str, Any],
         write_cls: str,
     ) -> None:
-        source = make_write_source("src") if write_cls == "onelake" else make_snowflake_write_source("src")
-        source.data_set_id = None
-        source.data_domain_external_id = "sales"
+        source = (
+            make_write_source("src", data_set_id=None, data_domain_external_id="sales")
+            if write_cls == "onelake"
+            else make_snowflake_write_source("src", data_domain_external_id="sales")
+        )
         response = onelake_read_item if write_cls == "onelake" else snowflake_read_item
         httpx2_mock.add_response(
             method="POST",
@@ -383,6 +391,10 @@ class TestTransformationExternalDataSourcesAPI:
         sent = jsgz_load(httpx2_mock.get_requests()[-1].content)["items"][0]
         assert sent["dataDomainExternalId"] == "sales"
         assert "dataSetId" not in sent
+
+    def test_write_source_rejects_data_set_with_data_domain(self) -> None:
+        with pytest.raises(ValueError, match="cannot be combined"):
+            make_write_source("src", data_set_id=1, data_domain_external_id="sales")
 
     def test_create_without_data_domain_sends_no_field(
         self,
