@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import warnings
 from typing import Any
 
 import pytest
@@ -13,8 +14,12 @@ from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client._api.ai.utils import size_as_sent
 from cognite.client.config import global_config
 from cognite.client.data_classes.ai import (
+    ForecastInput,
     ForecastInputDatapoint,
+    ForecastInputSeries,
     ForecastInputTimeSeries,
+    ForecastOutput,
+    ForecastOutputList,
     ForecastResult,
     ForecastResultList,
     ImputeResult,
@@ -56,6 +61,36 @@ def mock_forecast(httpx2_mock: HTTPXMock, async_client: AsyncCogniteClient) -> H
     url = get_url(async_client.ai.time_series, "/ai/timeseries/forecast")
     httpx2_mock.add_callback(fake_model, method="POST", url=url, is_reusable=True)
     return httpx2_mock
+
+
+def fake_cohort_model(request: Request) -> Response:
+    """Answers like the alpha API: per cohort, 3 forecast steps for each target, after the targets' last value."""
+    body = jsgz_load(request.content)
+    items = []
+    for c in body["items"]:
+        targets = [s for s in c["series"] if s["role"] == "target"]
+        start = c["start"] + c["interval"] * max(len(s["values"]) for s in targets)
+        item: dict[str, Any] = {
+            "start": start,
+            "end": start + 3 * c["interval"],
+            "interval": c["interval"],
+            "series": [{"label": s["label"], "quantiles": dict.fromkeys(QUANTILE_LEVELS, [1.0] * 3)} for s in targets],
+        }
+        if "cohort" in c:
+            item["cohort"] = c["cohort"]
+        items.append(item)
+    return Response(200, json={"items": items, "quantileLevels": [float(q) for q in QUANTILE_LEVELS]})
+
+
+@pytest.fixture
+def mock_cohort_forecast(httpx2_mock: HTTPXMock, async_client: AsyncCogniteClient) -> HTTPXMock:
+    url = get_url(async_client.ai.time_series, "/ai/timeseries/forecast")
+    httpx2_mock.add_callback(fake_cohort_model, method="POST", url=url, is_reusable=True)
+    return httpx2_mock
+
+
+def cohort(name: str | None, n_series: int = 1) -> ForecastInput:
+    return ForecastInput(0, 60_000, [ForecastInputSeries(f"s{i}", [1.0, 2.0]) for i in range(n_series)], cohort=name)
 
 
 @pytest.fixture
@@ -274,6 +309,147 @@ class TestBetaApi:
 
         assert len([w for w in warnings if issubclass(w.category, FeaturePreviewWarning)]) == 2
         assert {r.headers["cdf-version"] for r in mock_forecast.get_requests()} == {expected_header}
+
+
+class TestForecastCohorts:
+    def test_sends_the_cohort_shape_with_the_alpha_header(
+        self, cognite_client: CogniteClient, mock_cohort_forecast: HTTPXMock
+    ) -> None:
+        cognite_client.ai.time_series.forecast(
+            cohorts=ForecastInput(
+                start=0,
+                interval=60_000,
+                series=[
+                    ForecastInputSeries("23-PT-1101", [42.1, None]),
+                    ForecastInputSeries("23-PIC-1101-SP", [42.0, 42.0, 45.0], role="covariate"),
+                ],
+                cohort="compression-train-a",
+            )
+        )
+
+        [request] = mock_cohort_forecast.get_requests()
+        assert request.headers["cdf-version"] == "20230101-alpha"
+        assert jsgz_load(request.content) == {
+            "items": [
+                {
+                    "start": 0,
+                    "interval": 60_000,
+                    "cohort": "compression-train-a",
+                    "series": [
+                        {"label": "23-PT-1101", "role": "target", "values": [42.1, None]},
+                        {"label": "23-PIC-1101-SP", "role": "covariate", "values": [42.0, 42.0, 45.0]},
+                    ],
+                }
+            ]
+        }
+
+    def test_single_cohort_returns_the_forecast_of_its_targets(
+        self, cognite_client: CogniteClient, mock_cohort_forecast: HTTPXMock
+    ) -> None:
+        res = cognite_client.ai.time_series.forecast(
+            cohorts=ForecastInput(
+                0,
+                60_000,
+                [ForecastInputSeries("a", [1.0, 2.0]), ForecastInputSeries("x", [1.0, 2.0, 3.0], role="covariate")],
+            )
+        )
+
+        assert isinstance(res, ForecastOutput)
+        assert [s.label for s in res.series] == ["a"]
+        assert res.timestamps == [120_000, 180_000, 240_000]
+
+    def test_results_from_several_requests_keep_input_order(
+        self, cognite_client: CogniteClient, mock_cohort_forecast: HTTPXMock
+    ) -> None:
+        inputs = [cohort(f"c{i}", n_series=10) for i in range(5)]
+
+        res = cognite_client.ai.time_series.forecast(cohorts=inputs)
+
+        assert len(mock_cohort_forecast.get_requests()) > 1
+        assert isinstance(res, ForecastOutputList)
+        assert [r.cohort for r in res] == [f"c{i}" for i in range(5)]
+        assert res.quantile_levels == [0.05, 0.5, 0.95]
+
+    def test_invalid_cohort_is_rejected_before_sending(
+        self, cognite_client: CogniteClient, httpx2_mock: HTTPXMock
+    ) -> None:
+        with pytest.raises(ValueError, match="has 33 series"):
+            cognite_client.ai.time_series.forecast(cohorts=[cohort("a"), cohort("b", n_series=33)])
+        assert httpx2_mock.get_requests() == []
+
+    @pytest.mark.parametrize("both", [True, False], ids=["both", "neither"])
+    def test_both_or_neither_argument_is_rejected(
+        self, cognite_client: CogniteClient, httpx2_mock: HTTPXMock, both: bool
+    ) -> None:
+        kwargs: dict[str, Any] = {"time_series": [series("a")], "cohorts": [cohort("b")]} if both else {}
+        with pytest.raises(TypeError, match="Give either time_series or cohorts"):
+            cognite_client.ai.time_series.forecast(**kwargs)
+        assert httpx2_mock.get_requests() == []
+
+    @pytest.mark.parametrize(
+        "time_series",
+        [cohort("a"), [cohort("a"), cohort("b")], [series("a"), cohort("b")]],
+        ids=["single", "list", "mixed"],
+    )
+    def test_cohorts_given_as_time_series_point_to_the_cohorts_argument(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        monkeypatch: pytest.MonkeyPatch,
+        time_series: Any,
+    ) -> None:
+        monkeypatch.setattr(global_config, "silence_feature_preview_warnings", False)
+
+        with warnings.catch_warnings(record=True) as caught, pytest.raises(TypeError, match=r"forecast\(cohorts="):
+            warnings.simplefilter("always")
+            cognite_client.ai.time_series.forecast(time_series)
+
+        assert not [w for w in caught if issubclass(w.category, FeaturePreviewWarning)]
+        assert httpx2_mock.get_requests() == []
+
+    def test_failed_request_reports_the_cohorts_it_held(
+        self, cognite_client: CogniteClient, httpx2_mock: HTTPXMock, async_client: AsyncCogniteClient
+    ) -> None:
+        httpx2_mock.add_response(
+            method="POST",
+            url=get_url(async_client.ai.time_series, "/ai/timeseries/forecast"),
+            status_code=400,
+            json={"error": {"code": 400, "message": "items[1].series: a cohort needs at least one target"}},
+        )
+        inputs = [cohort("compression-train-a"), cohort(None)]
+
+        with pytest.raises(CogniteAPIError) as err:
+            cognite_client.ai.time_series.forecast(cohorts=inputs)
+        assert err.value.failed == inputs
+
+    def test_empty_input_returns_an_empty_forecast_output_list(
+        self, cognite_client: CogniteClient, httpx2_mock: HTTPXMock
+    ) -> None:
+        res = cognite_client.ai.time_series.forecast(cohorts=[])
+
+        assert isinstance(res, ForecastOutputList) and len(res) == 0
+        assert httpx2_mock.get_requests() == []
+
+    @pytest.mark.parametrize(
+        "api_subversion, expected_header",
+        [("20230101", "20230101-alpha"), ("beta", "alpha"), ("20230101-alpha", "20230101-alpha")],
+    )
+    async def test_every_call_sends_the_alpha_header_and_warns(
+        self,
+        api_subversion: str,
+        expected_header: str,
+        async_client: AsyncCogniteClient,
+        mock_cohort_forecast: HTTPXMock,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        api = async_client.ai.time_series
+        monkeypatch.setattr(api, "_api_subversion", api_subversion)
+        monkeypatch.setattr(global_config, "silence_feature_preview_warnings", False)
+
+        with pytest.warns(FeaturePreviewWarning, match="Forecasting cohorts with ForecastInput is in alpha"):
+            await api.forecast(cohorts=[cohort("a")])
+
+        assert {r.headers["cdf-version"] for r in mock_cohort_forecast.get_requests()} == {expected_header}
 
 
 @pytest.mark.dsl

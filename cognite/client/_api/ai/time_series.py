@@ -6,15 +6,21 @@ from itertools import repeat
 from typing import TYPE_CHECKING, Any, Literal, TypeVar, overload
 
 from cognite.client._api.ai.utils import (
+    cohort_request_body,
     group_series_by_cohort,
+    pack_cohort_requests,
     pack_series_requests,
     request_body,
+    validate_cohorts,
     validate_series_groups,
 )
 from cognite.client._api_client import APIClient
 from cognite.client.data_classes.ai import (
+    ForecastInput,
     ForecastInputDatapoint,
     ForecastInputTimeSeries,
+    ForecastOutput,
+    ForecastOutputList,
     ForecastResult,
     ForecastResultList,
     ImputeResult,
@@ -41,6 +47,9 @@ class AITimeSeriesAPI(APIClient):
         self._warning = FeaturePreviewWarning(
             api_maturity="beta", sdk_maturity="alpha", feature_name="Time series forecasting and imputation"
         )
+        self._cohort_warning = FeaturePreviewWarning(
+            api_maturity="alpha", sdk_maturity="alpha", feature_name="Forecasting cohorts with ForecastInput"
+        )
 
     def _get_semaphore(self, operation: Literal["read", "write", "delete"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -55,9 +64,26 @@ class AITimeSeriesAPI(APIClient):
     @overload
     async def forecast(self, time_series: Sequence[ForecastInputTimeSeries]) -> ForecastResultList: ...
 
+    @overload
+    async def forecast(self, *, cohorts: ForecastInput) -> ForecastOutput: ...
+
+    @overload
+    async def forecast(self, *, cohorts: Sequence[ForecastInput]) -> ForecastOutputList: ...
+
+    @overload
     async def forecast(
-        self, time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries]
-    ) -> ForecastResult | ForecastResultList:
+        self,
+        time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | None = None,
+        *,
+        cohorts: ForecastInput | Sequence[ForecastInput] | None = None,
+    ) -> ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList: ...
+
+    async def forecast(
+        self,
+        time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | None = None,
+        *,
+        cohorts: ForecastInput | Sequence[ForecastInput] | None = None,
+    ) -> ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList:
         """Forecast the next 512 points of each time series from its history.
 
         No training or tuning on your data is needed. Each forecast point holds a set of quantiles, describing both
@@ -66,22 +92,37 @@ class AITimeSeriesAPI(APIClient):
         model can use the relationships between them. A time series without an underlying pattern, such as random
         noise, a flat line, or a setpoint changed by an operator, will not give a useful forecast.
 
+        The time series are given in one of two shapes, with one of two arguments. As datapoints, with `time_series`.
+        Or as cohorts, with `cohorts`: series on a shared time grid, where a series is a target to forecast or a
+        covariate that informs the forecast, with values known into the future, such as a planned setpoint.
+
         Note:
-            This endpoint is in beta, and is called with the beta ``cdf-version`` header.
+            This endpoint is in beta, and is called with the beta ``cdf-version`` header. The cohort shape,
+            `ForecastInput`, is in alpha: it is called with the alpha ``cdf-version`` header, and is only enabled on
+            some development and staging clusters.
 
         Args:
-            time_series (ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries]): The time series to forecast.
-                Each needs a unique label and between 2 and 8192 evenly spaced datapoints, at least one of which has a
-                value and is not marked missing. Time series in a cohort must have identical timestamps.
+            time_series (ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | None): The time series to
+                forecast, as datapoints. Each needs a unique label and between 2 and 8192 evenly spaced datapoints, at
+                least one of which has a value and is not marked missing. Time series in a cohort must have identical
+                timestamps.
+            cohorts (ForecastInput | Sequence[ForecastInput] | None): The cohorts to forecast. Each series needs a
+                label that is unique within its cohort. Give either this or `time_series`.
 
         Returns:
-            ForecastResult | ForecastResultList: The result for a single time series, or one result per time series, in
-                input order. Use the 0.5 quantile, the median, as a single predicted value.
+            ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList: For `time_series`, the result
+                for a single time series, or one result per time series, in input order. For `cohorts`, the forecast of
+                a single cohort, or one per cohort, in input order, each with the forecasts of its targets. Use the 0.5
+                quantile, the median, as a single predicted value.
 
         Raises:
-            ValueError: If a label is repeated, a cohort has more than 32 time series, or a time series or cohort is
-                over 5 MiB on its own. These are the API's limits for one request, and a cohort is always sent in one
-                request.
+            TypeError: If both or neither of `time_series` and `cohorts` are given, or a ForecastInput is given as
+                `time_series`.
+            ValueError: If a label is repeated (within the call for `time_series`, within a cohort for `cohorts`), a
+                cohort has more than 32 time series, or a time series or cohort is over 5 MiB on its own. These are the
+                API's limits for one request, and a cohort is always sent in one request.
+            CogniteAPIError: If a request fails. Its `failed`, `successful` and `skipped` hold labels for
+                `time_series`, and the ForecastInput objects themselves for `cohorts`, since a cohort may have no name.
 
         Examples:
 
@@ -121,10 +162,36 @@ class AITimeSeriesAPI(APIClient):
                 ...         ),
                 ...     ]
                 ... )
+
+            Forecast a pressure from its history and a setpoint that is known 60 minutes ahead, as a cohort. The
+            forecast starts after the pressure's last value, and uses the setpoint's values after it:
+
+                >>> from cognite.client.data_classes.ai import ForecastInput, ForecastInputSeries
+                >>> res = client.ai.time_series.forecast(
+                ...     cohorts=ForecastInput(
+                ...         start=1790812800000,
+                ...         interval=60_000,
+                ...         series=[
+                ...             ForecastInputSeries("23-PT-1101", [42.1, 42.4, 42.9] * 100),
+                ...             ForecastInputSeries(
+                ...                 "23-PIC-1101-SP", [42.0] * 300 + [45.0] * 60, role="covariate"
+                ...             ),
+                ...         ],
+                ...     )
+                ... )
+                >>> median = res.to_pandas()["23-PT-1101"]
         """
-        if isinstance(time_series, ForecastInputTimeSeries):
-            return (await self._forecast_or_impute("/forecast", [time_series], ForecastResultList))[0]
-        return await self._forecast_or_impute("/forecast", time_series, ForecastResultList)
+        if time_series is not None and cohorts is None:
+            if isinstance(time_series, ForecastInputTimeSeries):
+                return (await self._forecast_or_impute("/forecast", [time_series], ForecastResultList))[0]
+            if isinstance(time_series, ForecastInput) or any(isinstance(s, ForecastInput) for s in time_series):
+                raise TypeError("Pass ForecastInput to forecast as cohorts: forecast(cohorts=...).")
+            return await self._forecast_or_impute("/forecast", time_series, ForecastResultList)
+        if cohorts is not None and time_series is None:
+            if isinstance(cohorts, ForecastInput):
+                return (await self._forecast_cohorts([cohorts]))[0]
+            return await self._forecast_cohorts(list(cohorts))
+        raise TypeError("Give either time_series or cohorts to forecast.")
 
     @overload
     async def impute(self, time_series: ForecastInputTimeSeries) -> ImputeResult: ...
@@ -334,6 +401,28 @@ class AITimeSeriesAPI(APIClient):
         loaded = list_cls._load_raw_api_response(summary.results)
         by_label = {item.label: item for item in loaded}
         return list_cls([by_label[s.label] for s in series], loaded.metadata)
+
+    async def _forecast_cohorts(self, cohorts: list[ForecastInput]) -> ForecastOutputList:
+        self._cohort_warning.warn()
+        if not cohorts:
+            return ForecastOutputList([])
+        validate_cohorts(cohorts)
+        tasks = [AsyncSDKTask(self._post_cohort_chunk, request) for request in pack_cohort_requests(cohorts)]
+        # Results are only returned all together, so stop sending the others once one request fails.
+        summary = await execute_async_tasks(tasks, fail_fast=True)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=lambda task: task[0], task_list_element_unwrap_fn=lambda c: c
+        )
+        return ForecastOutputList._load_raw_api_response(summary.results)
+
+    async def _post_cohort_chunk(self, cohorts: Sequence[ForecastInput]) -> dict[str, Any]:
+        response = await self._post(
+            self._RESOURCE_PATH + "/forecast",
+            json=cohort_request_body(cohorts),
+            headers=self._alpha_version_header(),
+            semaphore=self._get_semaphore("write"),
+        )
+        return response.json()
 
     async def _post_chunk(self, path: str, series: Sequence[ForecastInputTimeSeries]) -> dict[str, Any]:
         response = await self._post(
