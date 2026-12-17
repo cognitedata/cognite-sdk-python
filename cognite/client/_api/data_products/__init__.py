@@ -221,16 +221,23 @@ class DataProductsAPI(APIClient):
     async def delete(self, external_id: str | SequenceNotStr[str]) -> None:
         """`Delete one or more data products <https://api-docs.cognite.com/20230101/tag/Data-products/operation/deleteDataProduct>`_.
 
+        Note:
+            A data product can not be deleted while it has versions.
+
         Args:
             external_id (str | SequenceNotStr[str]): External ID or list of external IDs.
 
         Examples:
 
-            Delete a data product:
+            Delete a data product, after deleting its versions:
 
                 >>> from cognite.client import CogniteClient, AsyncCogniteClient
                 >>> client = CogniteClient()
                 >>> # async_client = AsyncCogniteClient()  # another option
+                >>> versions = client.data_products.versions.list("my_data_product", limit=None)
+                >>> client.data_products.versions.delete(
+                ...     "my_data_product", [v.version for v in versions]
+                ... )
                 >>> client.data_products.delete("my_data_product")
         """
         self._warning.warn()
