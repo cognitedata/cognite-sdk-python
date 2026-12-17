@@ -25,8 +25,6 @@ from cognite.client.data_classes.ai import (
     ForecastInputTimeSeries,
 )
 
-COHORTS = [None] * 12 + [f"train-{i}" for i in range(12)]
-
 
 def _series(label: str, cohort: str | None = None) -> ForecastInputTimeSeries:
     return ForecastInputTimeSeries(label, [ForecastInputDatapoint(0, 1.0), ForecastInputDatapoint(60_000, 1.0)], cohort)
@@ -36,60 +34,96 @@ def _one_byte_each(series: Sequence[ForecastInputTimeSeries]) -> int:
     return len(series)
 
 
-def _split(series: list[ForecastInputTimeSeries]) -> list[list[ForecastInputTimeSeries]]:
-    groups = group_series_by_cohort(series)
-    validate_series_groups(series, groups)
-    return pack_series_requests(series, groups)
+def _singletons(series: Sequence[ForecastInputTimeSeries]) -> list[list[int]]:
+    return [[position] for position in range(len(series))]
 
 
-class TestSplitIntoRequests:
+def _labels(requests: list[list[ForecastInputTimeSeries]]) -> list[list[str]]:
+    return [[s.label for s in r] for r in requests]
+
+
+class TestGroupSeriesByCohort:
+    def test_series_without_a_cohort_are_groups_of_their_own(self) -> None:
+        assert group_series_by_cohort([_series("a"), _series("b")]) == [[0], [1]]
+
+    def test_cohort_is_one_group_in_order_of_first_appearance(self) -> None:
+        series = [_series("a", "train-b"), _series("b"), _series("c", "train-a"), _series("d", "train-b")]
+        assert group_series_by_cohort(series) == [[0, 3], [1], [2]]
+
+    def test_empty_input_returns_no_groups(self) -> None:
+        assert group_series_by_cohort([]) == []
+
+
+class TestValidateSeriesGroups:
+    def test_groups_that_fit_pass(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(utils, "size_as_sent", _one_byte_each)
+        series = [_series(str(i), "train-a") for i in range(MAX_SERIES_PER_REQUEST)] + [_series("x")]
+        validate_series_groups(series, [list(range(MAX_SERIES_PER_REQUEST)), [MAX_SERIES_PER_REQUEST]])
+
+    def test_cohort_with_too_many_series_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(utils, "size_as_sent", _one_byte_each)
+        series = [_series(str(i), "train-a") for i in range(MAX_SERIES_PER_REQUEST + 1)]
+        with pytest.raises(ValueError, match="Cohort 'train-a' has 33 series"):
+            validate_series_groups(series, [list(range(len(series)))])
+
+    def test_cohort_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(utils, "size_as_sent", lambda group: len(group) * 3 * 2**20)
+        with pytest.raises(ValueError, match=r"Cohort 'train-a' is 6\.0 MiB as sent"):
+            validate_series_groups([_series("a", "train-a"), _series("b", "train-a")], [[0, 1]])
+
+    def test_series_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        monkeypatch.setattr(utils, "size_as_sent", lambda group: 6 * 2**20)
+        with pytest.raises(ValueError, match=r"Series 'big' is 6\.0 MiB as sent"):
+            validate_series_groups([_series("big")], [[0]])
+
+
+class TestPackSeriesRequests:
     @pytest.mark.parametrize("seed", range(50))
-    def test_respects_limits_and_never_splits_a_cohort(self, seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_respects_limits_and_never_splits_a_group(self, seed: int, monkeypatch: pytest.MonkeyPatch) -> None:
         rng = random.Random(seed)
-        cohorts = [rng.choice(COHORTS) for _ in range(rng.randint(1, 200))]
-        series = [_series(str(i), c) for i, c in enumerate(cohorts)]
-        # Large series on some seeds and small on others, so that both limits decide where requests end.
-        max_size = MAX_REQUEST_BYTES // rng.choice([8, 400])
-        sizes = {s.label: rng.randint(1, max_size) for s in series}
+        series = [_series(str(i)) for i in range(rng.randint(1, 200))]
+        positions = list(range(len(series)))
+        rng.shuffle(positions)
+        groups = []
+        while positions:
+            n = rng.randint(1, min(len(positions), MAX_SERIES_PER_REQUEST))
+            groups.append(sorted(positions[:n]))
+            positions = positions[n:]
+        # Large groups on some seeds and small on others, so that both limits decide where requests end.
+        max_size = MAX_REQUEST_BYTES // rng.choice([1, 100])
+        sizes = {}
+        for group in groups:
+            group_size = rng.randint(len(group), max_size)
+            sizes.update({series[position].label: group_size // len(group) for position in group})
 
         def size_of(group: Sequence[ForecastInputTimeSeries]) -> int:
             return sum(sizes[s.label] for s in group)
 
         monkeypatch.setattr(utils, "size_as_sent", size_of)
 
-        requests = _split(series)
+        requests = pack_series_requests(series, groups)
 
         assert sorted(s.label for r in requests for s in r) == sorted(s.label for s in series)
         assert all(len(r) <= MAX_SERIES_PER_REQUEST for r in requests)
         assert all(size_of(r) <= MAX_REQUEST_BYTES for r in requests)
-        for c in set(COHORTS) - {None}:
-            assert sum(any(s.cohort == c for s in r) for r in requests) <= 1
+        request_of = {s.label: i for i, r in enumerate(requests) for s in r}
+        for group in groups:
+            assert len({request_of[series[position].label] for position in group}) == 1
         for r in requests:
             assert [int(s.label) for s in r] == sorted(int(s.label) for s in r)
 
     def test_keeps_input_order_within_a_request(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(utils, "size_as_sent", _one_byte_each)
         series = [_series("a", "train-a"), _series("b"), _series("c", "train-a")]
-        assert [[s.label for s in r] for r in _split(series)] == [["a", "b", "c"]]
+        assert _labels(pack_series_requests(series, [[0, 2], [1]])) == [["a", "b", "c"]]
 
-    def test_cohort_with_too_many_series_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_fills_requests_up_to_the_series_limit(self, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(utils, "size_as_sent", _one_byte_each)
-        series = [_series(str(i), "train-a") for i in range(MAX_SERIES_PER_REQUEST + 1)]
-        with pytest.raises(ValueError, match="Cohort 'train-a' has 33 series"):
-            _split(series)
-
-    def test_cohort_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(utils, "size_as_sent", lambda group: len(group) * 3 * 2**20)
-        with pytest.raises(ValueError, match=r"Cohort 'train-a' is 6\.0 MiB as sent"):
-            _split([_series("a", "train-a"), _series("b", "train-a")])
-
-    def test_series_over_the_size_limit_is_rejected(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setattr(utils, "size_as_sent", lambda group: 6 * 2**20)
-        with pytest.raises(ValueError, match=r"Series 'big' is 6\.0 MiB as sent"):
-            _split([_series("big")])
+        series = [_series(str(i)) for i in range(MAX_SERIES_PER_REQUEST + 1)]
+        assert [len(r) for r in pack_series_requests(series, _singletons(series))] == [MAX_SERIES_PER_REQUEST, 1]
 
     def test_empty_input_returns_no_requests(self) -> None:
-        assert _split([]) == []
+        assert pack_series_requests([], []) == []
 
 
 def _random_walk(label: str, seed: int, cohort: str | None = None) -> ForecastInputTimeSeries:
@@ -99,12 +133,8 @@ def _random_walk(label: str, seed: int, cohort: str | None = None) -> ForecastIn
     return ForecastInputTimeSeries(label, datapoints, cohort)
 
 
-def _labels(requests: list[list[ForecastInputTimeSeries]]) -> list[list[str]]:
-    return [[s.label for s in r] for r in requests]
-
-
 @pytest.mark.parametrize("gzip_disabled", [False, True], ids=["gzip", "no-gzip"])
-class TestSplitIntoRequestsAsSent:
+class TestPackSeriesRequestsAsSent:
     @pytest.fixture(autouse=True)
     def set_gzip(self, gzip_disabled: bool, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(global_config, "disable_gzip", gzip_disabled)
@@ -115,7 +145,7 @@ class TestSplitIntoRequestsAsSent:
         assert utils.size_as_sent([a]) + utils.size_as_sent([b]) > limit
         monkeypatch.setattr(utils, "MAX_REQUEST_BYTES", limit)
 
-        assert _labels(_split([a, b])) == [["a", "b"]]
+        assert _labels(pack_series_requests([a, b], [[0], [1]])) == [["a", "b"]]
 
     @pytest.mark.parametrize(
         "bytes_over, expected", [(0, [["x", "y"]]), (1, [["x"], ["y"]])], ids=["at-limit", "one-byte-over"]
@@ -126,7 +156,7 @@ class TestSplitIntoRequestsAsSent:
         x, y = _random_walk("x", seed=2), _random_walk("y", seed=3)
         monkeypatch.setattr(utils, "MAX_REQUEST_BYTES", utils.size_as_sent([x, y]) - bytes_over)
 
-        assert _labels(_split([x, y])) == expected
+        assert _labels(pack_series_requests([x, y], [[0], [1]])) == expected
 
     def test_non_contiguous_cohort_is_measured_in_the_order_sent(self, monkeypatch: pytest.MonkeyPatch) -> None:
         series = [
@@ -137,7 +167,7 @@ class TestSplitIntoRequestsAsSent:
         monkeypatch.setattr(utils, "MAX_REQUEST_BYTES", utils.size_as_sent(series))
 
         with mock.patch.object(utils, "size_as_sent", wraps=utils.size_as_sent) as size_as_sent:
-            assert _labels(_split(series)) == [["p", "q", "r"]]
+            assert _labels(pack_series_requests(series, [[0, 2], [1]])) == [["p", "q", "r"]]
 
         measured = [[s.label for s in call.args[0]] for call in size_as_sent.call_args_list]
         assert ["p", "q", "r"] in measured
