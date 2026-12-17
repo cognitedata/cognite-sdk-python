@@ -306,6 +306,7 @@ class BasicAsyncAPIClient:
                 headers=headers,
                 timeout=timeout or self._config.timeout,
                 semaphore=semaphore,
+                refresh_auth=include_cdf_headers,
             )
             self._log_successful_request(res)
             return res
@@ -325,23 +326,26 @@ class BasicAsyncAPIClient:
         full_url: str | None = None,
         json: dict[str, Any] | None = None,
         headers: dict[str, Any] | None = None,
-        full_headers: dict[str, Any] | None = None,
+        include_cdf_headers: bool = True,
         timeout: float | None = None,
         api_subversion: str | None = None,
         semaphore: asyncio.BoundedSemaphore | None,
     ) -> AsyncIterator[CogniteHTTPResponse]:
+        # Note: unlike _request, include_cdf_headers defaults to True as nearly all streamed requests go to CDF.
+        # Pass False for requests outside of CDF (e.g. file download links) that must never receive our token.
         assert url_path or full_url, "Either url_path or full_url must be provided"
         full_url = full_url or resolve_url(self, method, cast(str, url_path))[1]
-        if full_headers is None:
-            full_headers = self._configure_headers(headers, api_subversion)
+        if include_cdf_headers:
+            headers = self._configure_headers(headers, api_subversion)
 
         ctx = self._http_client_with_retry.stream(
             method,
             full_url,
             json=json,
-            headers=full_headers,
+            headers=headers,
             timeout=timeout or self._config.timeout,
             semaphore=semaphore,
+            refresh_auth=include_cdf_headers,
         )
         try:
             async with ctx as resp:
