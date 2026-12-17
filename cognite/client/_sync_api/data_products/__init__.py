@@ -11,6 +11,7 @@ from typing import Literal, overload
 
 from cognite.client import AsyncCogniteClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
+from cognite.client._sync_api.data_products.versions import SyncDataProductVersionsAPI
 from cognite.client._sync_api_client import SyncAPIClient
 from cognite.client.data_classes.data_products import DataProduct, DataProductList, DataProductUpdate, DataProductWrite
 from cognite.client.utils._async_helpers import SyncIterator, run_sync
@@ -22,6 +23,7 @@ class SyncDataProductsAPI(SyncAPIClient):
 
     def __init__(self, async_client: AsyncCogniteClient) -> None:
         self.__async_client = async_client
+        self.versions = SyncDataProductVersionsAPI(async_client)
 
     @overload
     def __call__(self, chunk_size: None = None, limit: int | None = None) -> Iterator[DataProduct]: ...
