@@ -116,7 +116,8 @@ class AITimeSeriesAPI(APIClient):
                 quantile, the median, as a single predicted value.
 
         Raises:
-            TypeError: If both or neither of `time_series` and `cohorts` are given.
+            TypeError: If both or neither of `time_series` and `cohorts` are given, or a ForecastInput is given as
+                `time_series`.
             ValueError: If a label is repeated (within the call for `time_series`, within a cohort for `cohorts`), a
                 cohort has more than 32 time series, or a time series or cohort is over 5 MiB on its own. These are the
                 API's limits for one request, and a cohort is always sent in one request.
@@ -183,6 +184,8 @@ class AITimeSeriesAPI(APIClient):
         if time_series is not None and cohorts is None:
             if isinstance(time_series, ForecastInputTimeSeries):
                 return (await self._forecast_or_impute("/forecast", [time_series], ForecastResultList))[0]
+            if isinstance(time_series, ForecastInput) or any(isinstance(s, ForecastInput) for s in time_series):
+                raise TypeError("Pass ForecastInput to forecast as cohorts: forecast(cohorts=...).")
             return await self._forecast_or_impute("/forecast", time_series, ForecastResultList)
         if cohorts is not None and time_series is None:
             if isinstance(cohorts, ForecastInput):

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import re
+import warnings
 from typing import Any
 
 import pytest
@@ -383,6 +384,27 @@ class TestForecastCohorts:
         kwargs: dict[str, Any] = {"time_series": [series("a")], "cohorts": [cohort("b")]} if both else {}
         with pytest.raises(TypeError, match="Give either time_series or cohorts"):
             cognite_client.ai.time_series.forecast(**kwargs)
+        assert httpx2_mock.get_requests() == []
+
+    @pytest.mark.parametrize(
+        "time_series",
+        [cohort("a"), [cohort("a"), cohort("b")], [series("a"), cohort("b")]],
+        ids=["single", "list", "mixed"],
+    )
+    def test_cohorts_given_as_time_series_point_to_the_cohorts_argument(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        monkeypatch: pytest.MonkeyPatch,
+        time_series: Any,
+    ) -> None:
+        monkeypatch.setattr(global_config, "silence_feature_preview_warnings", False)
+
+        with warnings.catch_warnings(record=True) as caught, pytest.raises(TypeError, match=r"forecast\(cohorts="):
+            warnings.simplefilter("always")
+            cognite_client.ai.time_series.forecast(time_series)
+
+        assert not [w for w in caught if issubclass(w.category, FeaturePreviewWarning)]
         assert httpx2_mock.get_requests() == []
 
     def test_failed_request_reports_the_cohorts_it_held(

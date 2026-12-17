@@ -92,7 +92,8 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
                 quantile, the median, as a single predicted value.
 
         Raises:
-            TypeError: If both or neither of `time_series` and `cohorts` are given.
+            TypeError: If both or neither of `time_series` and `cohorts` are given, or a ForecastInput is given as
+                `time_series`.
             ValueError: If a label is repeated (within the call for `time_series`, within a cohort for `cohorts`), a
                 cohort has more than 32 time series, or a time series or cohort is over 5 MiB on its own. These are the
                 API's limits for one request, and a cohort is always sent in one request.
