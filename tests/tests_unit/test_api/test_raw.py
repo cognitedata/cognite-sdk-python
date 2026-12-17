@@ -10,7 +10,17 @@ from pytest_httpx2 import HTTPXMock
 
 from cognite.client import CogniteClient
 from cognite.client._api.raw.rows import RawRowsAPI
-from cognite.client.data_classes import Database, DatabaseList, Row, RowList, RowWrite, RowWriteList, Table, TableList
+from cognite.client.data_classes import (
+    Database,
+    DatabaseList,
+    DatabaseWrite,
+    Row,
+    RowList,
+    RowWrite,
+    RowWriteList,
+    Table,
+    TableList,
+)
 from cognite.client.data_classes.raw import RowCore, RowListCore
 from cognite.client.exceptions import CogniteAPIError
 from cognite.client.utils._experimental import FeaturePreviewWarning
@@ -301,6 +311,60 @@ class TestRawDatabases:
         request = httpx2_mock.get_requests()[0]
         assert "dataDomainExternalIds" not in request.url.params
         assert "alpha" not in request.headers["cdf-version"]
+
+    def test_update_data_domain(
+        self,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        response = {"items": [{"name": "db1", "createdTime": 123, "dataDomainExternalId": "sales"}]}
+        httpx2_mock.add_response(
+            method="POST", url=get_url(async_client.raw) + "/raw/dbs/update", status_code=200, json=response
+        )
+        with pytest.warns(FeaturePreviewWarning):
+            res = cognite_client.raw.databases.update(DatabaseWrite("db1", data_domain_external_id="sales"))
+        assert isinstance(res, Database)
+        assert res.data_domain_external_id == "sales"
+        assert async_client == res._cognite_client
+        request = httpx2_mock.get_requests()[0]
+        assert [{"name": "db1", "update": {"dataDomainExternalId": {"set": "sales"}}}] == jsgz_load(request.content)[
+            "items"
+        ]
+        assert request.headers["cdf-version"] == "20230101-alpha"
+
+    def test_update_multiple(
+        self,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        response = {
+            "items": [
+                {"name": "db1", "dataDomainExternalId": "sales"},
+                {"name": "db2", "dataDomainExternalId": "hr"},
+            ]
+        }
+        httpx2_mock.add_response(
+            method="POST", url=get_url(async_client.raw) + "/raw/dbs/update", status_code=200, json=response
+        )
+        with pytest.warns(FeaturePreviewWarning):
+            res = cognite_client.raw.databases.update(
+                [DatabaseWrite("db1", data_domain_external_id="sales"), DatabaseWrite("db2", "hr")]
+            )
+        assert isinstance(res, DatabaseList)
+        assert ["sales", "hr"] == [db.data_domain_external_id for db in res]
+
+    def test_update_needs_a_data_domain(self, cognite_client: CogniteClient) -> None:
+        with pytest.raises(ValueError, match="data_domain_external_id is required"):
+            cognite_client.raw.databases.update(DatabaseWrite("db1"))
+
+    @pytest.mark.parametrize("domain, expected", [("sales", "sales"), ("UNGOVERNED", None), (None, None)])
+    def test_database_as_write_can_be_sent_back(self, domain: str | None, expected: str | None) -> None:
+        resource = {"name": "db1", "createdTime": 1, **({"dataDomainExternalId": domain} if domain else {})}
+        write = Database._load(resource).as_write()
+        assert write.data_domain_external_id == expected
+        assert write.as_write() is write
 
     def test_get_tables_in_db(
         self,
