@@ -14,6 +14,22 @@ As of 2025-08-29, changes are grouped as follows
 - ⚡ Improvements: Transparent changes, e.g. better performance.
 - 📦 Dependencies: Dependency updates and changes.
 
+## [8.29.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.28.0...v8.29.0) (2026-12-17)
+
+
+### Features
+
+* **Data Products:** add data classes for Data Product versions ([#2988](https://github.com/cognitedata/cognite-sdk-python/issues/2988)) ([b7a5a07](https://github.com/cognitedata/cognite-sdk-python/commit/b7a5a07f7a06843b2cb8b04e027c7e7ddcdbf6b8))
+* **integrations:** Add Integration Config sub-resource ([#2830](https://github.com/cognitedata/cognite-sdk-python/issues/2830)) ([5fb2816](https://github.com/cognitedata/cognite-sdk-python/commit/5fb28162f965d36cfa6e65397961f377d633711c))
+* **raw:** create and list databases in a data domain (alpha) ([#2983](https://github.com/cognitedata/cognite-sdk-python/issues/2983)) ([0ccffa4](https://github.com/cognitedata/cognite-sdk-python/commit/0ccffa456936337c64d006f001d15058e6874b1f))
+* **transformation:** Adding data domain external id in the transformation apis ([#2872](https://github.com/cognitedata/cognite-sdk-python/issues/2872)) ([aa58f93](https://github.com/cognitedata/cognite-sdk-python/commit/aa58f9362de897dfa18e98cf4caf8017120fc280))
+* **transformations:** data domains for external data sources ([#2999](https://github.com/cognitedata/cognite-sdk-python/issues/2999)) ([85072e9](https://github.com/cognitedata/cognite-sdk-python/commit/85072e9391ab29e48c9ff171ca384d2c7aa32510))
+
+
+### Bug Fixes
+
+* **transformation:** unset the UNGOVERNED data domain in as_write ([#2998](https://github.com/cognitedata/cognite-sdk-python/issues/2998)) ([b265211](https://github.com/cognitedata/cognite-sdk-python/commit/b2652113d31e9931c46a0e77380f826119133fa9))
+
 ## [8.28.0](https://github.com/cognitedata/cognite-sdk-python/compare/v8.27.0...v8.28.0) (2026-12-14)
 
 
