@@ -101,7 +101,7 @@ def convert_timezone_to_str(tz: timezone | ZoneInfo) -> str:
 
 
 def datetime_to_ms(dt: datetime) -> int:
-    """Converts a datetime object to milliseconds since epoch.
+    """Converts a datetime object to milliseconds since epoch, truncating partial milliseconds toward zero.
 
     Args:
         dt (datetime): Naive or aware datetime object. Naive datetimes are interpreted as local time.
@@ -110,7 +110,15 @@ def datetime_to_ms(dt: datetime) -> int:
         int: Milliseconds since epoch (negative for time prior to 1970-01-01)
     """
     try:
-        return int(1000 * dt.timestamp())
+        # Multiplying floating-point seconds by 1000 can move an exact millisecond below its boundary.
+        if dt.tzinfo is None:
+            # Preserve local time and fold handling, including the timestamp semantics of naive pandas inputs.
+            seconds = round(dt.replace(microsecond=0).timestamp())
+            delta = timedelta(seconds=seconds, microseconds=dt.microsecond)
+        else:
+            delta = dt - datetime(1970, 1, 1, tzinfo=UTC)
+        unit = timedelta(milliseconds=1)
+        return delta // unit if delta >= timedelta(0) else -((-delta) // unit)
     except OSError as e:
         # OSError is raised if dt.timestamp() is called before 1970-01-01 on Windows for naive datetime.
         # Note: This is no longer the case on Python 3.15+, where timestamp() doesn't depend on the platform mktime().
