@@ -74,6 +74,8 @@ class SimulationInputOverride(CogniteResource):
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
         output = super().dump(camel_case=camel_case)
+        # Keep the required field when reconstructing failed requests with explicit nulls.
+        output["value"] = self.value
         if self.unit is not None:
             output["unit"] = self.unit.dump(camel_case=camel_case)
 
