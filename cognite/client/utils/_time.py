@@ -110,7 +110,6 @@ def datetime_to_ms(dt: datetime) -> int:
         int: Milliseconds since epoch (negative for time prior to 1970-01-01)
     """
     try:
-        # Multiplying floating-point seconds by 1000 can move an exact millisecond below its boundary.
         if dt.tzinfo is None:
             # Preserve local time and fold handling, including the timestamp semantics of naive pandas inputs.
             seconds = round(dt.replace(microsecond=0).timestamp())

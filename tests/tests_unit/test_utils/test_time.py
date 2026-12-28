@@ -139,6 +139,18 @@ class TestDatetimeToMs:
 
         assert timestamp_to_ms(pd.Timestamp("2004-06-01 00:00:00.001")) == 1086048000001
 
+    @pytest.mark.dsl
+    @pytest.mark.parametrize(
+        "stamp, expected",
+        [("2004-06-01 00:00:00.001+04:00", 1086033600001), ("1969-12-31 23:59:59.999000001Z", 0)],
+    )
+    def test_aware_pandas_timestamp(self, stamp: str, expected: int) -> None:
+        import pandas as pd
+
+        result = timestamp_to_ms(pd.Timestamp(stamp))
+        assert result == expected
+        assert type(result) is int
+
     @pytest.mark.parametrize("us, expected", [(1501, 1), (-1501, -1), (-999, 0)])
     def test_truncate_partial_milliseconds(self, us: int, expected: int) -> None:
         assert datetime_to_ms(datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=us)) == expected
