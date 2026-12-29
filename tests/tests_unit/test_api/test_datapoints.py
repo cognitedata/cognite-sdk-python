@@ -31,6 +31,8 @@ from cognite.client._proto.data_point_list_response_pb2 import (
     DataPointListResponse,
 )
 from cognite.client._proto.data_points_pb2 import (
+    AggregateDatapoint,
+    AggregateDatapoints,
     NumericDatapoint,
     NumericDatapoints,
     StringAggregateDatapoint,
@@ -42,6 +44,7 @@ from cognite.client.data_classes import (
     Datapoints,
     DatapointsArray,
     DatapointsList,
+    DatapointsQuery,
     GapFillOptions,
     LatestDatapointQuery,
     StateDatapointsInsert,
@@ -52,7 +55,7 @@ from cognite.client.data_classes.datapoints import LatestDatapoint, LatestDatapo
 from cognite.client.exceptions import CogniteAPIError, CogniteNotFoundError
 from cognite.client.utils._experimental import FeaturePreviewWarning
 from cognite.client.utils._identifier import Identifier
-from cognite.client.utils._time import datetime_to_ms
+from cognite.client.utils._time import datetime_to_ms, granularity_to_ms
 from tests.utils import (
     PANDAS_STR_DTYPE,
     PANDAS_TS_UNIT,
@@ -957,6 +960,58 @@ class TestChunkingFetcherWithSharedSemaphore:
 
         with override_semaphore(1, target="datapoints"), pytest.raises(RuntimeError, match="before all subtasks"):
             cognite_client.time_series.data.retrieve(id=[1, 2], start=0, end=10_000, limit=None)
+
+
+class TestIterateDatapoints:
+    @staticmethod
+    def fake_dps_api(request: Any) -> Response:
+        items = []
+        for item in jsgz_load(request.content)["items"]:
+            if granularity := item.get("granularity"):
+                # Like the API, we round start down to a whole granularity unit:
+                step, unit = granularity_to_ms(granularity), granularity_to_ms(f"1{granularity[-1]}")
+                timestamps = range(item["start"] // unit * unit, item["end"], step)[: item["limit"]]
+                agg_dps = [AggregateDatapoint(timestamp=ts, average=1) for ts in timestamps]
+                dps_item = DataPointListItem(id=item["id"], aggregateDatapoints=AggregateDatapoints(datapoints=agg_dps))
+            else:
+                timestamps = range(item["start"], item["end"])[: item["limit"]]
+                raw_dps = [NumericDatapoint(timestamp=ts, value=1) for ts in timestamps]
+                dps_item = DataPointListItem(id=item["id"], numericDatapoints=NumericDatapoints(datapoints=raw_dps))
+            items.append(dps_item)
+        return Response(200, content=DataPointListResponse(items=items).SerializeToString())
+
+    @pytest.mark.parametrize("n_dps", (3, 8, 10))  # less than a chunk, whole chunks, and a partial last chunk
+    @pytest.mark.parametrize(
+        "granularity, timezone",
+        ((None, None), ("1s", None), ("1m", None), ("7m", None), ("1h", None), ("1h", "Europe/Oslo")),
+    )
+    def test_no_duplicates_between_chunks(
+        self,
+        granularity: str | None,
+        timezone: str | None,
+        n_dps: int,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        httpx2_mock: HTTPXMock,
+        monkeypatch: MonkeyPatch,
+    ) -> None:
+        url = get_url(async_client.time_series.data, "/timeseries/data/list")
+        httpx2_mock.add_callback(self.fake_dps_api, method="POST", url=url, is_reusable=True)
+        # Lower the request limit, so that iterating needs several requests:
+        monkeypatch.setattr(async_client.time_series.data, "_DPS_LIMIT_RAW", 4)
+
+        step = granularity_to_ms(granularity) if granularity else 1
+        query = DatapointsQuery(
+            id=1,
+            start=0,
+            end=n_dps * step,
+            aggregates="average" if granularity else None,
+            granularity=granularity,
+            timezone=timezone,
+        )
+        chunks = list(cognite_client.time_series.data(query, chunk_size_datapoints=4, return_arrays=False))
+
+        assert [ts for dps in chunks for ts in dps.timestamp] == list(range(0, n_dps * step, step))
 
 
 @pytest.fixture

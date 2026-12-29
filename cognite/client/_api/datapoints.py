@@ -60,6 +60,7 @@ from cognite.client.utils._identifier import Identifier
 from cognite.client.utils._importing import local_import
 from cognite.client.utils._pandas_helpers import to_pandas_timestamp
 from cognite.client.utils._time import (
+    granularity_to_ms,
     timestamp_to_ms,
 )
 from cognite.client.utils._validation import validate_user_input_dict_with_identifier
@@ -340,7 +341,9 @@ class DatapointsAPI(APIClient):
                 )
             # Update query.start for next iteration if ts is not yet exhausted:
             if dps and len(dps) == request_limit:
-                new_start = dps[-1].timestamp + 1
+                # The API rounds 'start' down for aggregates, so we must step past the entire last interval:
+                step = 1 if query.is_raw_query else granularity_to_ms(cast(str, query.granularity))
+                new_start = dps[-1].timestamp + step
                 if query.end_ms > new_start:
                     query.start = new_start  # manual cursoring ftw
                     continue
