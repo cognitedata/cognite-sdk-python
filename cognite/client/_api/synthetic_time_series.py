@@ -292,8 +292,10 @@ class SyntheticDatapointsAPI(APIClient):
         if isinstance(expression, sympy.AtomicExpr):
             if isinstance(expression, sympy.NumberSymbol):
                 return str(expression.evalf(15)).rstrip("0")
-            else:
-                return str(expression).rstrip("0")
+            text = str(expression)
+            if isinstance(expression, sympy.Float) and "." in text and "e" not in text:
+                return text.rstrip("0")  # only the zeros after a decimal point are padding
+            return text
 
         expr_cls = type(expression)
         if infix_op := _supported_sympy_infix_ops(expr_cls):
