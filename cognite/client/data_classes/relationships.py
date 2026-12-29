@@ -3,9 +3,7 @@ from __future__ import annotations
 import copy
 import typing
 from abc import ABC
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, Literal, Self, TypeAlias, cast
 
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient

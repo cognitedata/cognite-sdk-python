@@ -251,7 +251,7 @@ class DiagramsAPI(APIClient):
         for batch in batches:
             try:
                 job = await self.__run_detect_job(
-                    items=items,
+                    items=batch,
                     entities=entities_dumped,
                     partial_match=partial_match,
                     search_field=search_field,

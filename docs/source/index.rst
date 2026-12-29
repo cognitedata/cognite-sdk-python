@@ -5,6 +5,9 @@
 
 Cognite Python SDK Documentation
 ================================
++------------------------+-------------------+
+| **Version**: |version| | **Date**: |today| |
++------------------------+-------------------+
 
 This is the Cognite Python SDK for developers and data scientists working with Cognite Data Fusion (CDF).
 The package is tightly integrated with pandas, and helps you work easily and efficiently with data in
@@ -101,6 +104,7 @@ Contents
    cognite_client
    extensions_and_optional_dependencies
    identity_and_access_management
+   projects
 
 .. toctree::
    :maxdepth: 1
@@ -119,6 +123,7 @@ Contents
    data_modeling/aggregates
    data_modeling/graphql
    data_modeling/core_data_model
+   data_products
 
 .. toctree::
    :maxdepth: 1

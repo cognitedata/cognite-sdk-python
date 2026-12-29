@@ -11,12 +11,11 @@ from typing import (
     Literal,
     NoReturn,
     Protocol,
+    Self,
     TypeVar,
     cast,
     overload,
 )
-
-from typing_extensions import Self
 
 from cognite.client._constants import MAX_VALID_INTERNAL_ID
 from cognite.client.utils._auxiliary import exactly_one_is_not_none, split_into_chunks

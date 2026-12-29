@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -74,7 +74,7 @@ def an_extractor_pipeline(cognite_client: CogniteClient) -> ExtractionPipeline:
 
 @pytest.fixture(scope="function")
 def populated_runs(cognite_client: CogniteClient, new_extpipe: ExtractionPipeline) -> ExtractionPipelineRunList:
-    now = datetime_to_ms(dt_now := datetime.now(timezone.utc))
+    now = datetime_to_ms(dt_now := datetime.now(UTC))
     long_time_ago = datetime_to_ms(dt_now - timedelta(days=300))
     runs = [
         ExtractionPipelineRunWrite(
@@ -200,7 +200,7 @@ class TestExtractionPipelinesAPI:
         new_extpipe: ExtractionPipeline,
         populated_runs: ExtractionPipelineRunList,
     ) -> None:
-        yesterday = datetime_to_ms(datetime.now(timezone.utc) - timedelta(days=1))
+        yesterday = datetime_to_ms(datetime.now(UTC) - timedelta(days=1))
         expected = ExtractionPipelineRunList(
             [run for run in populated_runs if get_or_raise(run.created_time) > yesterday]
         )

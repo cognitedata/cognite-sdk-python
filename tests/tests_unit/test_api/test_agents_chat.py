@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from pytest_httpx import HTTPXMock
+from pytest_httpx2 import HTTPXMock
 
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client.data_classes.agents import ImageContent, Message
@@ -93,12 +93,12 @@ def chat_response_body() -> dict:
 class TestAgentChat:
     def test_chat_simple_message(
         self,
-        httpx_mock: HTTPXMock,
+        httpx2_mock: HTTPXMock,
         cognite_client: CogniteClient,
         async_client: AsyncCogniteClient,
         chat_response_body: dict,
     ) -> None:
-        httpx_mock.add_response(
+        httpx2_mock.add_response(
             method="POST",
             url=get_url(async_client.agents, async_client.agents._RESOURCE_PATH + "/chat"),
             status_code=200,
@@ -110,7 +110,7 @@ class TestAgentChat:
             agent_external_id="my_agent", messages=Message("What can you help me with?")
         )
 
-        request = httpx_mock.get_requests()[0]
+        request = httpx2_mock.get_requests()[0]
         payload = jsgz_load(request.content)
         assert payload == {
             "agentExternalId": "my_agent",
@@ -165,6 +165,38 @@ class TestAgentChat:
         # Verify cursor was included in request
         call_args = async_client.agents._post.call_args
         assert call_args[1]["json"]["cursor"] == "previous_cursor_123"
+
+    @pytest.mark.parametrize(
+        "kwargs, expected_body",
+        [
+            ({"retention_policy": "persisted"}, {"retentionPolicy": "persisted"}),
+            ({"tool_confirmation_mode": "dangerouslyAllowAll"}, {"toolConfirmationMode": "dangerouslyAllowAll"}),
+        ],
+    )
+    def test_chat_with_optional_params(
+        self,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        chat_response_body: dict,
+        kwargs: dict,
+        expected_body: dict,
+    ) -> None:
+        async_client.agents._post = AsyncMock(return_value=MagicMock(json=lambda: chat_response_body))  # type: ignore[method-assign]
+
+        cognite_client.agents.chat(agent_external_id="my_agent", messages=Message("Hello"), **kwargs)
+
+        body = async_client.agents._post.call_args[1]["json"]
+        assert body.items() >= expected_body.items()
+
+    def test_chat_omits_optional_params_by_default(
+        self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, chat_response_body: dict
+    ) -> None:
+        async_client.agents._post = AsyncMock(return_value=MagicMock(json=lambda: chat_response_body))  # type: ignore[method-assign]
+
+        cognite_client.agents.chat(agent_external_id="my_agent", messages=Message("Hello"))
+
+        body = async_client.agents._post.call_args[1]["json"]
+        assert set(body) == {"agentExternalId", "messages"}
 
     def test_chat_multiple_messages(
         self, cognite_client: CogniteClient, async_client: AsyncCogniteClient, chat_response_body: dict
@@ -330,12 +362,12 @@ class TestMultimodalMessage:
 
     def test_chat_with_multimodal_message(
         self,
-        httpx_mock: HTTPXMock,
+        httpx2_mock: HTTPXMock,
         cognite_client: CogniteClient,
         async_client: AsyncCogniteClient,
         chat_response_body: dict,
     ) -> None:
-        httpx_mock.add_response(
+        httpx2_mock.add_response(
             method="POST",
             url=get_url(async_client.agents, async_client.agents._RESOURCE_PATH + "/chat"),
             status_code=200,
@@ -353,7 +385,7 @@ class TestMultimodalMessage:
             ),
         )
 
-        request = httpx_mock.get_requests()[0]
+        request = httpx2_mock.get_requests()[0]
         payload = jsgz_load(request.content)
         assert payload == {
             "agentExternalId": "my_agent",

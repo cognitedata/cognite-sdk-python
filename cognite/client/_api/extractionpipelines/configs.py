@@ -5,7 +5,10 @@ from cognite.client.data_classes import (
     ExtractionPipelineConfig,
     ExtractionPipelineConfigRevisionList,
 )
-from cognite.client.data_classes.extractionpipelines import ExtractionPipelineConfigWrite
+from cognite.client.data_classes.extractionpipelines import (
+    ExtractionPipelineConfigRevision,
+    ExtractionPipelineConfigWrite,
+)
 from cognite.client.utils._auxiliary import drop_none_values
 
 
@@ -61,12 +64,14 @@ class ExtractionPipelineConfigsAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.extraction_pipelines.config.list("extId")
         """
-        response = await self._get(
-            f"{self._RESOURCE_PATH}/revisions",
-            params={"externalId": external_id},
-            semaphore=self._get_semaphore("read"),
+        return await self._list(
+            list_cls=ExtractionPipelineConfigRevisionList,
+            resource_cls=ExtractionPipelineConfigRevision,
+            method="GET",
+            resource_path=f"{self._RESOURCE_PATH}/revisions",
+            filter={"externalId": external_id},
+            limit=None,
         )
-        return ExtractionPipelineConfigRevisionList._load(response.json()["items"])
 
     async def create(
         self, config: ExtractionPipelineConfig | ExtractionPipelineConfigWrite

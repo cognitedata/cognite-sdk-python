@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, TypeAlias, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, Self, TypeAlias, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
@@ -583,11 +581,9 @@ class JobMetricsList(CogniteResourceList[JobMetrics]):
 
 
 _JOBFORMAT_CLASS_BY_TYPE: dict[str, type[JobFormat]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in JobFormat.__subclasses__()
+    subclass._type: subclass for subclass in JobFormat.__subclasses__()
 }
 
 _INCREMENTALLOAD_CLASS_BY_TYPE: dict[str, type[IncrementalLoad]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in IncrementalLoad.__subclasses__()
+    subclass._type: subclass for subclass in IncrementalLoad.__subclasses__()
 }

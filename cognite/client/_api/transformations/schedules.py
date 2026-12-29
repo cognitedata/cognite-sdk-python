@@ -28,7 +28,6 @@ class TransformationSchedulesAPI(APIClient):
     def __init__(self, config: ClientConfig, api_version: str | None, cognite_client: AsyncCogniteClient) -> None:
         super().__init__(config, api_version, cognite_client)
         self._CREATE_LIMIT = 5
-        self._DELETE_LIMIT = 5
         self._UPDATE_LIMIT = 5
 
     @overload

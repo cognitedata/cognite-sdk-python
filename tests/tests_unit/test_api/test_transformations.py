@@ -1,10 +1,30 @@
 from __future__ import annotations
 
+import re
+from typing import TYPE_CHECKING
+
 import pytest
+from pytest_httpx2 import HTTPXMock
 
 from cognite.client.credentials import OAuthClientCredentials
+from cognite.client.data_classes import TransformationDestination
 from cognite.client.data_classes.iam import ClientCredentials
-from cognite.client.data_classes.transformations.common import OidcCredentials
+from cognite.client.data_classes.transformations.common import (
+    DataModelInfo,
+    Edges,
+    EdgeType,
+    Instances,
+    Nodes,
+    OidcCredentials,
+    SequenceRowsDestination,
+    ViewInfo,
+)
+from tests.utils import get_url, jsgz_load
+
+if TYPE_CHECKING:
+    from pytest_httpx2 import HTTPXMock
+
+    from cognite.client import AsyncCogniteClient, CogniteClient
 
 
 @pytest.fixture
@@ -49,3 +69,86 @@ def test_oidc_credentials_as_client_credentials(oidc_credentials: OidcCredential
 
     assert isinstance(client_creds, ClientCredentials)
     assert client_creds == ClientCredentials("id", "secret")
+
+
+@pytest.fixture
+def mock_transformations_list_response(httpx2_mock: HTTPXMock, async_client: AsyncCogniteClient) -> HTTPXMock:
+    url_pattern = re.compile(re.escape(get_url(async_client.transformations)) + r"/transformations/filter(?:\?.+)?$")
+    httpx2_mock.add_response(method="POST", url=url_pattern, status_code=200, json={"items": []})
+    return httpx2_mock
+
+
+@pytest.mark.parametrize(
+    "data_domain_external_ids, expected",
+    [
+        pytest.param(None, None, id="omitted when not given"),
+        pytest.param([], None, id="omitted when empty list given"),
+        pytest.param("my-domain", ["my-domain"], id="single string is wrapped in list"),
+        pytest.param(["domain-a", "domain-b"], ["domain-a", "domain-b"], id="list of strings passed through"),
+    ],
+)
+def test_list_data_domain_external_ids_filter(
+    cognite_client: CogniteClient,
+    mock_transformations_list_response: HTTPXMock,
+    data_domain_external_ids: str | list[str] | None,
+    expected: list[str] | None,
+) -> None:
+    cognite_client.transformations.list(data_domain_external_ids=data_domain_external_ids)
+
+    sent_filter = jsgz_load(mock_transformations_list_response.get_requests()[0].content)["filter"]
+    assert sent_filter.get("dataDomainExternalIds") == expected
+
+
+@pytest.mark.parametrize(
+    "destination, expected_path, expected_params",
+    [
+        pytest.param(TransformationDestination.assets(), "assets", {}, id="classic"),
+        pytest.param(SequenceRowsDestination("my-seq"), "sequence_rows", {"externalId": "my-seq"}, id="sequence_rows"),
+        pytest.param(
+            Nodes(view=ViewInfo("sp", "MyView", "v1"), instance_space=None),
+            "instances",
+            {
+                "instanceType": "nodes",
+                "withInstanceSpace": "false",
+                "viewSpace": "sp",
+                "viewExternalId": "MyView",
+                "viewVersion": "v1",
+            },
+            id="nodes",
+        ),
+        pytest.param(
+            Edges(view=None, instance_space="sp", edge_type=EdgeType("sp", "type")),
+            "instances",
+            {"instanceType": "edges", "withInstanceSpace": "true", "isConnectionDefinition": "true"},
+            id="edges connection definition",
+        ),
+        pytest.param(
+            Instances(DataModelInfo("sp", "MyModel", "v1", destination_type="MyView"), instance_space="sp"),
+            "instances",
+            {
+                "withInstanceSpace": "true",
+                "dataModelSpace": "sp",
+                "dataModelExternalId": "MyModel",
+                "dataModelVersion": "v1",
+                "type": "MyView",
+            },
+            id="data model instances",
+        ),
+    ],
+)
+def test_schema_retrieve_sends_destination_params(
+    destination: TransformationDestination,
+    expected_path: str,
+    expected_params: dict[str, str],
+    httpx2_mock: HTTPXMock,
+    cognite_client: CogniteClient,
+    async_client: AsyncCogniteClient,
+) -> None:
+    url = get_url(async_client.transformations.schema, f"/transformations/schema/{expected_path}")
+    httpx2_mock.add_response(method="GET", url=re.compile(re.escape(url) + r"\?"), json={"items": []})
+
+    cognite_client.transformations.schema.retrieve(destination)
+
+    params = dict(httpx2_mock.get_requests()[0].url.params)
+    params.pop("limit", None)
+    assert params == expected_params

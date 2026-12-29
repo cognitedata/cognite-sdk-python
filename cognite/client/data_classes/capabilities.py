@@ -11,9 +11,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import InitVar, asdict, dataclass, field
 from itertools import product
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal, NamedTuple, NoReturn, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Literal, NamedTuple, NoReturn, Self, cast
 
 from cognite.client.data_classes._base import CogniteResource, CogniteResourceList
 from cognite.client.utils._auxiliary import load_yaml_or_json, rename_and_exclude_keys
@@ -555,6 +553,42 @@ class AppExternalIdScope(Capability.Scope):
 
 
 @dataclass(frozen=True)
+class DataProductScope(Capability.Scope):
+    _scope_name = "dataProductScope"
+    external_ids: list[str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "external_ids", [str(i) for i in self.external_ids])
+
+    def as_tuples(self) -> set[tuple[str, str]]:
+        return {(self._scope_name, s) for s in self.external_ids}
+
+
+@dataclass(frozen=True)
+class ExternalIdScope(Capability.Scope):
+    _scope_name = "externalIdScope"
+    external_ids: list[str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "external_ids", [str(i) for i in self.external_ids])
+
+    def as_tuples(self) -> set[tuple[str, str]]:
+        return {(self._scope_name, s) for s in self.external_ids}
+
+
+@dataclass(frozen=True)
+class DataDomainScope(Capability.Scope):
+    _scope_name = "dataDomainScope"
+    external_ids: list[str]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "external_ids", [str(i) for i in self.external_ids])
+
+    def as_tuples(self) -> set[tuple[str, str]]:
+        return {(self._scope_name, s) for s in self.external_ids}
+
+
+@dataclass(frozen=True)
 class UnknownScope(Capability.Scope):
     """
     This class is used for scopes that are not implemented in this version of the SDK.
@@ -601,6 +635,19 @@ class AgentsAcl(Capability):
         READ = "READ"
         WRITE = "WRITE"
         RUN = "RUN"
+
+    class Scope:
+        All = AllScope
+
+
+@dataclass
+class AgentsProjectConfigAcl(Capability):
+    _capability_name = "agentsProjectConfigAcl"
+    actions: Sequence[Action]
+    scope: AllScope = field(default_factory=AllScope)
+
+    class Action(Capability.Action):
+        Write = "WRITE"
 
     class Scope:
         All = AllScope
@@ -1289,6 +1336,24 @@ class DataModelsAcl(Capability):
 
 
 @dataclass
+class DataProductsAcl(Capability):
+    _capability_name = "dataProductsAcl"
+    actions: Sequence[Action]
+    scope: AllScope | DataProductScope
+
+    class Action(Capability.Action):
+        Create = "CREATE"
+        Read = "READ"
+        Update = "UPDATE"
+        Delete = "DELETE"
+        Use = "USE"
+
+    class Scope:
+        All = AllScope
+        DataProduct = DataProductScope
+
+
+@dataclass
 class PipelinesAcl(Capability):
     _capability_name = "pipelinesAcl"
     actions: Sequence[Action]
@@ -1377,6 +1442,69 @@ class HostedExtractorsAcl(Capability):
     _capability_name = "hostedExtractorsAcl"
     actions: Sequence[Action]
     scope: AllScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+
+
+@dataclass
+class IntegrationsAcl(Capability):
+    _capability_name = "integrationsAcl"
+    actions: Sequence[Action]
+    scope: AllScope | ExternalIdScope | DataDomainScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+        Use = "USE"
+
+    class Scope:
+        All = AllScope
+        ExternalId = ExternalIdScope
+        DataDomain = DataDomainScope
+
+
+@dataclass
+class IntegrationConfigsAcl(Capability):
+    _capability_name = "integrationConfigsAcl"
+    actions: Sequence[Action]
+    scope: AllScope | ExternalIdScope | DataDomainScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+        ExternalId = ExternalIdScope
+        DataDomain = DataDomainScope
+
+
+@dataclass
+class IntegrationActionsAcl(Capability):
+    _capability_name = "integrationActionsAcl"
+    actions: Sequence[Action]
+    scope: AllScope | ExternalIdScope | DataDomainScope
+
+    class Action(Capability.Action):
+        Read = "READ"
+        Write = "WRITE"
+
+    class Scope:
+        All = AllScope
+        ExternalId = ExternalIdScope
+        DataDomain = DataDomainScope
+
+
+@dataclass
+class LimitsAcl(Capability):
+    _capability_name = "limitsAcl"
+    actions: Sequence[Action]
+    scope: AllScope = field(default_factory=AllScope)
 
     class Action(Capability.Action):
         Read = "READ"

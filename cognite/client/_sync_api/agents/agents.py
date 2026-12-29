@@ -1,6 +1,5 @@
 """
 ===============================================================================
-4d42ee5ca1c4d60147956970cc121bf2
 This file is auto-generated from the Async API modules, - do not edit manually!
 ===============================================================================
 """
@@ -8,7 +7,7 @@ This file is auto-generated from the Async API modules, - do not edit manually!
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, overload
+from typing import Literal, overload
 
 from cognite.client import AsyncCogniteClient
 from cognite.client._sync_api_client import SyncAPIClient
@@ -16,9 +15,6 @@ from cognite.client.data_classes.agents import Agent, AgentList, AgentUpsert
 from cognite.client.data_classes.agents.chat import Action, ActionResult, AgentChatResponse, Message
 from cognite.client.utils._async_helpers import run_sync
 from cognite.client.utils.useful_types import SequenceNotStr
-
-if TYPE_CHECKING:
-    from cognite.client import AsyncCogniteClient
 
 
 class SyncAgentsAPI(SyncAPIClient):
@@ -317,6 +313,8 @@ class SyncAgentsAPI(SyncAPIClient):
         messages: Message | ActionResult | Sequence[Message | ActionResult],
         cursor: str | None = None,
         actions: Sequence[Action] | None = None,
+        retention_policy: Literal["temporary", "persisted"] | None = None,
+        tool_confirmation_mode: Literal["default", "dangerouslyAllowAll"] | None = None,
     ) -> AgentChatResponse:
         """
         `Chat with an agent <https://api-docs.cognite.com/20230101-beta/tag/Agents/operation/agent_session_ai_agents_chat_post/>`_.
@@ -330,6 +328,14 @@ class SyncAgentsAPI(SyncAPIClient):
             cursor (str | None): The cursor to use for continuation of a conversation. Use this to
                 create multi-turn conversations, as the cursor will keep track of the conversation state.
             actions (Sequence[Action] | None): A list of client-side actions that can be called by the agent.
+            retention_policy (Literal['temporary', 'persisted'] | None): Retention class for the conversation.
+                "persisted" retains the conversation until explicitly deleted. "temporary" (the API default) can
+                result in the conversation being deleted at any time. Only honored when starting a conversation,
+                ignored when a cursor is given.
+            tool_confirmation_mode (Literal['default', 'dangerouslyAllowAll'] | None): Controls whether tools that
+                require user confirmation prompt for approval. "default" (the API default) enforces the standard
+                confirmation requirements, while "dangerouslyAllowAll" bypasses approval for tools executed during
+                this request, including in subagents. Not persisted across turns, so it must be passed with each request.
 
         Returns:
             AgentChatResponse: The response from the agent.
@@ -353,6 +359,14 @@ class SyncAgentsAPI(SyncAPIClient):
                 ...     agent_external_id="my_agent",
                 ...     messages=Message("Tell me more about that"),
                 ...     cursor=response.cursor,
+                ... )
+
+            Start a conversation that is retained until explicitly deleted:
+
+                >>> response = client.agents.chat(
+                ...     agent_external_id="my_agent",
+                ...     messages=Message("What can you help me with?"),
+                ...     retention_policy="persisted",
                 ... )
 
             Send multiple messages at once:
@@ -428,9 +442,37 @@ class SyncAgentsAPI(SyncAPIClient):
                 ...             messages=confirmations,
                 ...             cursor=response.cursor,
                 ...         )
+
+            Handle a user session request, letting the agent run a tool on your behalf:
+
+                >>> from cognite.client.data_classes.agents import UserSessionCall, UserSessionResult
+                >>> if response.action_calls:
+                ...     session_results = []
+                ...     for action in response.action_calls:
+                ...         if isinstance(action, UserSessionCall):
+                ...             print(f"Tool: {action.tool_name}, arguments: {action.tool_arguments}")
+                ...             # Always use one-shot token exchange here to avoid accumulating sessions
+                ...             # and exhausting the project's session limit:
+                ...             session = client.iam.sessions.create(
+                ...                 session_type="ONESHOT_TOKEN_EXCHANGE"
+                ...             )
+                ...             session_results.append(
+                ...                 UserSessionResult(action_id=action.action_id, nonce=session.nonce)
+                ...             )
+                ...     if session_results:
+                ...         response = client.agents.chat(
+                ...             agent_external_id="my_agent",
+                ...             messages=session_results,
+                ...             cursor=response.cursor,
+                ...         )
         """
         return run_sync(
             self.__async_client.agents.chat(
-                agent_external_id=agent_external_id, messages=messages, cursor=cursor, actions=actions
+                agent_external_id=agent_external_id,
+                messages=messages,
+                cursor=cursor,
+                actions=actions,
+                retention_policy=retention_policy,
+                tool_confirmation_mode=tool_confirmation_mode,
             )
         )

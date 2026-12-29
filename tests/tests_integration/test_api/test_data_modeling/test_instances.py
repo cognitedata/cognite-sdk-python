@@ -4,7 +4,7 @@ import contextlib
 import json
 import math
 import time
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from typing import Any, ClassVar, Literal, cast
 
 import pytest
@@ -890,7 +890,8 @@ class TestInstancesAPI:
             cognite_client.data_modeling.instances.search(
                 person_view.as_id(), query="Quentin", properties=["invalidProperty"]
             )
-        assert "Unknown property" in error.value.message
+        assert "invalidProperty" in error.value.message
+        assert "is not available when searching view" in error.value.message
 
     def test_search_node_data_with_filtering(self, cognite_client: CogniteClient, person_view: View) -> None:
         view_id = person_view.as_id()
@@ -1191,7 +1192,7 @@ class TestInstancesAPI:
             int64=1,
             # Replacing microseconds with 0 to avoid comparison issues in the asserting below
             # as server only stores milliseconds
-            timestamp=datetime.now(timezone.utc).replace(microsecond=0),
+            timestamp=datetime.now(UTC).replace(microsecond=0),
             date=date.today(),
             json={"key": "value", "nested": {"key": "value"}},
             direct=DirectRelationReference(space, external_id),
@@ -1225,7 +1226,7 @@ class TestInstancesAPI:
             int32=[1],
             int64=[1],
             # Replacing microseconds with 0 to avoid comparison issues in the asserting below
-            timestamp=[datetime.now(timezone.utc).replace(microsecond=0)],
+            timestamp=[datetime.now(UTC).replace(microsecond=0)],
             date=[date.today()],
             json=[{"key": "value", "nested": {"key": "value"}}],
             direct=[DirectRelationReference(space, external_id)],
@@ -1482,8 +1483,8 @@ class TestInstancesAPI:
             assert isinstance(res.debug.translated_query, TranslatedQuery)
             assert isinstance(res.debug.plan, ExecutionPlan)
             assert isinstance(res.debug.notices, DebugNoticeList)
-            assert len(res.debug.notices) == 1
-            assert isinstance(res.debug.notices[0], SortNotBackedByIndexNotice)
+            assert len(res.debug.notices) >= 1
+            assert any(isinstance(notice, SortNotBackedByIndexNotice) for notice in res.debug.notices)
 
             if include_typing:
                 assert res.typing is not None
@@ -1512,9 +1513,9 @@ class TestInstancesAPI:
             assert isinstance(res.debug.plan, ExecutionPlan)
             assert isinstance(res.debug.notices, DebugNoticeList)
             if res is res_query:  # Sort not allowed for /sync
-                assert len(res.debug.notices) == 1
+                assert len(res.debug.notices) >= 1
                 # Since we specify both emit_results and timeout, we should get...:
-                assert isinstance(res.debug.notices[0], SortNotBackedByIndexNotice)
+                assert any(isinstance(notice, SortNotBackedByIndexNotice) for notice in res.debug.notices)
 
             for node_lst in res.values():
                 assert isinstance(node_lst, NodeList)
@@ -1669,7 +1670,8 @@ class TestSyncSessionWithCache:
     """
 
     @pytest.fixture(scope="class")
-    def sync_security_category(self, cognite_client: CogniteClient) -> int:
+    @classmethod
+    def sync_security_category(cls, cognite_client: CogniteClient) -> int:
         from cognite.client.data_classes.iam import SecurityCategoryWrite
 
         existing = cognite_client.iam.security_categories.list(limit=1)

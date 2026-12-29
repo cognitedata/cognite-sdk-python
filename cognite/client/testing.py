@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, create_autospec, patch
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client._api.agents import AgentsAPI
 from cognite.client._api.ai import AIAPI
+from cognite.client._api.ai.time_series import AITimeSeriesAPI
 from cognite.client._api.ai.tools import AIToolsAPI
 from cognite.client._api.ai.tools.documents import AIDocumentsAPI
 from cognite.client._api.annotations import AnnotationsAPI
@@ -22,9 +23,11 @@ from cognite.client._api.data_modeling.records import RecordsAPI
 from cognite.client._api.data_modeling.space_statistics import SpaceStatisticsAPI
 from cognite.client._api.data_modeling.spaces import SpacesAPI
 from cognite.client._api.data_modeling.statistics import StatisticsAPI
+from cognite.client._api.data_modeling.stream_templates import StreamTemplatesAPI
 from cognite.client._api.data_modeling.streams import StreamsAPI
 from cognite.client._api.data_modeling.time_series import DataModelingTimeSeriesAPI
 from cognite.client._api.data_modeling.views import ViewsAPI
+from cognite.client._api.data_products import DataProductsAPI
 from cognite.client._api.data_sets import DataSetsAPI
 from cognite.client._api.datapoints import DatapointsAPI
 from cognite.client._api.datapoints_subscriptions import DatapointsSubscriptionAPI
@@ -51,6 +54,10 @@ from cognite.client._api.iam.groups import GroupsAPI
 from cognite.client._api.iam.security_categories import SecurityCategoriesAPI
 from cognite.client._api.iam.sessions import SessionsAPI
 from cognite.client._api.iam.token import TokenAPI
+from cognite.client._api.integrations import IntegrationsAPI
+from cognite.client._api.integrations.config import IntegrationConfigAPI
+from cognite.client._api.integrations.errors import IntegrationErrorsAPI
+from cognite.client._api.integrations.history import IntegrationHistoryAPI
 from cognite.client._api.labels import LabelsAPI
 from cognite.client._api.limits import LimitsAPI
 from cognite.client._api.metering import MeteringAPI
@@ -58,6 +65,7 @@ from cognite.client._api.org_apis.principals import PrincipalsAPI
 from cognite.client._api.postgres_gateway import PostgresGatewaysAPI
 from cognite.client._api.postgres_gateway.tables import TablesAPI as PostgresTablesAPI
 from cognite.client._api.postgres_gateway.users import UsersAPI as PostgresUsersAPI
+from cognite.client._api.projects import ProjectsAPI
 from cognite.client._api.raw import RawAPI
 from cognite.client._api.raw.databases import RawDatabasesAPI
 from cognite.client._api.raw.rows import RawRowsAPI
@@ -97,6 +105,7 @@ from cognite.client._api.workflows.triggers import WorkflowTriggerAPI
 from cognite.client._api.workflows.versions import WorkflowVersionAPI
 from cognite.client._sync_api.agents.agents import SyncAgentsAPI
 from cognite.client._sync_api.ai import SyncAIAPI
+from cognite.client._sync_api.ai.time_series import SyncAITimeSeriesAPI
 from cognite.client._sync_api.ai.tools import SyncAIToolsAPI
 from cognite.client._sync_api.ai.tools.documents import SyncAIDocumentsAPI
 from cognite.client._sync_api.annotations import SyncAnnotationsAPI
@@ -111,9 +120,11 @@ from cognite.client._sync_api.data_modeling.records import SyncRecordsAPI
 from cognite.client._sync_api.data_modeling.space_statistics import SyncSpaceStatisticsAPI
 from cognite.client._sync_api.data_modeling.spaces import SyncSpacesAPI
 from cognite.client._sync_api.data_modeling.statistics import SyncStatisticsAPI
+from cognite.client._sync_api.data_modeling.stream_templates import SyncStreamTemplatesAPI
 from cognite.client._sync_api.data_modeling.streams import SyncStreamsAPI
 from cognite.client._sync_api.data_modeling.time_series import SyncDataModelingTimeSeriesAPI
 from cognite.client._sync_api.data_modeling.views import SyncViewsAPI
+from cognite.client._sync_api.data_products import SyncDataProductsAPI
 from cognite.client._sync_api.data_sets import SyncDataSetsAPI
 from cognite.client._sync_api.datapoints import SyncDatapointsAPI
 from cognite.client._sync_api.datapoints_subscriptions import SyncDatapointsSubscriptionAPI
@@ -140,6 +151,10 @@ from cognite.client._sync_api.iam.groups import SyncGroupsAPI
 from cognite.client._sync_api.iam.security_categories import SyncSecurityCategoriesAPI
 from cognite.client._sync_api.iam.sessions import SyncSessionsAPI
 from cognite.client._sync_api.iam.token import SyncTokenAPI
+from cognite.client._sync_api.integrations import SyncIntegrationsAPI
+from cognite.client._sync_api.integrations.config import SyncIntegrationConfigAPI
+from cognite.client._sync_api.integrations.errors import SyncIntegrationErrorsAPI
+from cognite.client._sync_api.integrations.history import SyncIntegrationHistoryAPI
 from cognite.client._sync_api.labels import SyncLabelsAPI
 from cognite.client._sync_api.limits import SyncLimitsAPI
 from cognite.client._sync_api.metering import SyncMeteringAPI
@@ -147,6 +162,7 @@ from cognite.client._sync_api.org_apis.principals import SyncPrincipalsAPI
 from cognite.client._sync_api.postgres_gateway import SyncPostgresGatewaysAPI
 from cognite.client._sync_api.postgres_gateway.tables import SyncTablesAPI as SyncPostgresTablesAPI
 from cognite.client._sync_api.postgres_gateway.users import SyncUsersAPI as SyncPostgresUsersAPI
+from cognite.client._sync_api.projects import SyncProjectsAPI
 from cognite.client._sync_api.raw import SyncRawAPI
 from cognite.client._sync_api.raw.databases import SyncRawDatabasesAPI
 from cognite.client._sync_api.raw.rows import SyncRawRowsAPI
@@ -184,6 +200,8 @@ from cognite.client._sync_api.workflows.executions import SyncWorkflowExecutionA
 from cognite.client._sync_api.workflows.tasks import SyncWorkflowTaskAPI
 from cognite.client._sync_api.workflows.triggers import SyncWorkflowTriggerAPI
 from cognite.client._sync_api.workflows.versions import SyncWorkflowVersionAPI
+from cognite.client.config import ClientConfig
+from cognite.client.credentials import Token
 
 
 def flip_spec_set_on(*mocked_apis: MagicMock) -> None:
@@ -202,6 +220,39 @@ class _SpecSetEnforcer(type):
         return instance
 
 
+def _create_client_config_mock() -> MagicMock:
+    """
+    Creates a strict mock of ClientConfig that safely bypasses __init__ side-effects.
+
+    Why this setup is non-trivial:
+    - We cannot instantiate a real `ClientConfig` because its __init__ triggers side-effects like PyPI
+    version checks and logger configurations.
+    - We cannot simply use `create_autospec` with `instance=True` because that loses all instance
+    attributes defined in __init__.
+
+    The Workaround: We initialize a loose mock and manually set all instance variables (annoying but safe).
+    After seeding, we flip `_spec_set = True`.
+    """
+    config = MagicMock(spec=ClientConfig)
+
+    config.client_name = "Who am I? None of your business!"
+    config.project = "mock-project"
+    config.credentials = create_autospec(Token("abc"))
+    config.api_subversion = "v42"
+    config.base_url = "https://mock_cluster.cognitedata.com"
+    config.headers = {}
+    config.timeout = 60
+    config.file_transfer_timeout = 600
+    config.debug = False
+    # Non-init attributes:
+    config._cluster = "mock_cluster"
+    config.cdf_cluster = "mock_cluster"
+    config._attempt_to_get_cdf_cluster.return_value = "mock_cluster"
+
+    flip_spec_set_on(config)
+    return config
+
+
 class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
     """Mock for AsyncCogniteClient object
 
@@ -210,6 +261,7 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(spec=AsyncCogniteClient, *args, **kwargs)
+        self.config = _create_client_config_mock()
         # Developer note:
         # - Please add your mocked APIs in chronological order
         # - Use create_autospec with instance=True for better type safety and accurate mocking.
@@ -221,7 +273,8 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
 
         ai_tools_documents = create_autospec(AIDocumentsAPI, instance=True, spec_set=True)
         ai_tools = create_autospec(AIToolsAPI, instance=True, documents=ai_tools_documents)
-        self.ai = create_autospec(AIAPI, instance=True, tools=ai_tools)
+        ai_time_series = create_autospec(AITimeSeriesAPI, instance=True, spec_set=True)
+        self.ai = create_autospec(AIAPI, instance=True, tools=ai_tools, time_series=ai_time_series)
         flip_spec_set_on(self.ai, ai_tools)
 
         self.agents = create_autospec(AgentsAPI, instance=True, spec_set=True)
@@ -237,7 +290,8 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
         dm_instances = create_autospec(InstancesAPI, instance=True, spec_set=True)
         dm_graphql = create_autospec(DataModelingGraphQLAPI, instance=True, spec_set=True)
         dm_records = create_autospec(RecordsAPI, instance=True, spec_set=True)
-        dm_streams = create_autospec(StreamsAPI, instance=True, spec_set=True)
+        dm_stream_templates = create_autospec(StreamTemplatesAPI, instance=True, spec_set=True)
+        dm_streams = create_autospec(StreamsAPI, instance=True, templates=dm_stream_templates)
         dm_files = create_autospec(DataModelingFilesAPI, instance=True, spec_set=True)
         dm_time_series = create_autospec(DataModelingTimeSeriesAPI, instance=True, spec_set=True)
         self.data_modeling = create_autospec(
@@ -255,7 +309,9 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             files=dm_files,
             time_series=dm_time_series,
         )
-        flip_spec_set_on(self.data_modeling, dm_statistics)
+        flip_spec_set_on(self.data_modeling, dm_statistics, dm_streams)
+
+        self.data_products = create_autospec(DataProductsAPI, instance=True, spec_set=True)
 
         self.data_sets = create_autospec(DataSetsAPI, instance=True, spec_set=True)
 
@@ -299,6 +355,18 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             token=iam_token,
         )
         flip_spec_set_on(self.iam)
+
+        integrations_errors = create_autospec(IntegrationErrorsAPI, instance=True, spec_set=True)
+        integrations_history = create_autospec(IntegrationHistoryAPI, instance=True, spec_set=True)
+        integrations_config = create_autospec(IntegrationConfigAPI, instance=True, spec_set=True)
+        self.integrations = create_autospec(
+            IntegrationsAPI,
+            instance=True,
+            errors=integrations_errors,
+            history=integrations_history,
+            config=integrations_config,
+        )
+        flip_spec_set_on(self.integrations)
 
         self.labels = create_autospec(LabelsAPI, instance=True, spec_set=True)
         self.limits = create_autospec(LimitsAPI, instance=True, spec_set=True)
@@ -354,6 +422,8 @@ class AsyncCogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             PostgresGatewaysAPI, instance=True, users=pg_gw_users, tables=pg_gw_tables
         )
         flip_spec_set_on(self.postgres_gateway)
+
+        self.projects = create_autospec(ProjectsAPI, instance=True, spec_set=True)
 
         three_d_asset_mappings = create_autospec(ThreeDAssetMappingAPI, instance=True, spec_set=True)
         three_d_files = create_autospec(ThreeDFilesAPI, instance=True, spec_set=True)
@@ -420,6 +490,7 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(spec=CogniteClient, *args, **kwargs)
+        self.config = _create_client_config_mock()
         # Developer note:
         # - Please add your mocked APIs in chronological order
         # - Use create_autospec with instance=True for better type safety and accurate mocking.
@@ -431,7 +502,8 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
 
         ai_tools_documents = create_autospec(SyncAIDocumentsAPI, instance=True, spec_set=True)
         ai_tools = create_autospec(SyncAIToolsAPI, instance=True, documents=ai_tools_documents)
-        self.ai = create_autospec(SyncAIAPI, instance=True, tools=ai_tools)
+        ai_time_series = create_autospec(SyncAITimeSeriesAPI, instance=True, spec_set=True)
+        self.ai = create_autospec(SyncAIAPI, instance=True, tools=ai_tools, time_series=ai_time_series)
         flip_spec_set_on(self.ai, ai_tools)
 
         self.agents = create_autospec(SyncAgentsAPI, instance=True, spec_set=True)
@@ -447,7 +519,8 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
         dm_instances = create_autospec(SyncInstancesAPI, instance=True, spec_set=True)
         dm_graphql = create_autospec(SyncDataModelingGraphQLAPI, instance=True, spec_set=True)
         dm_records = create_autospec(SyncRecordsAPI, instance=True, spec_set=True)
-        dm_streams = create_autospec(SyncStreamsAPI, instance=True, spec_set=True)
+        dm_stream_templates = create_autospec(SyncStreamTemplatesAPI, instance=True, spec_set=True)
+        dm_streams = create_autospec(SyncStreamsAPI, instance=True, templates=dm_stream_templates)
         dm_files = create_autospec(SyncDataModelingFilesAPI, instance=True, spec_set=True)
         dm_time_series = create_autospec(SyncDataModelingTimeSeriesAPI, instance=True, spec_set=True)
         self.data_modeling = create_autospec(
@@ -465,7 +538,9 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             files=dm_files,
             time_series=dm_time_series,
         )
-        flip_spec_set_on(self.data_modeling, dm_statistics)
+        flip_spec_set_on(self.data_modeling, dm_statistics, dm_streams)
+
+        self.data_products = create_autospec(SyncDataProductsAPI, instance=True, spec_set=True)
 
         self.data_sets = create_autospec(SyncDataSetsAPI, instance=True, spec_set=True)
 
@@ -509,6 +584,18 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             token=iam_token,
         )
         flip_spec_set_on(self.iam)
+
+        integrations_errors = create_autospec(SyncIntegrationErrorsAPI, instance=True, spec_set=True)
+        integrations_history = create_autospec(SyncIntegrationHistoryAPI, instance=True, spec_set=True)
+        integrations_config = create_autospec(SyncIntegrationConfigAPI, instance=True, spec_set=True)
+        self.integrations = create_autospec(
+            SyncIntegrationsAPI,
+            instance=True,
+            errors=integrations_errors,
+            history=integrations_history,
+            config=integrations_config,
+        )
+        flip_spec_set_on(self.integrations)
 
         self.labels = create_autospec(SyncLabelsAPI, instance=True, spec_set=True)
         self.limits = create_autospec(SyncLimitsAPI, instance=True, spec_set=True)
@@ -564,6 +651,8 @@ class CogniteClientMock(MagicMock, metaclass=_SpecSetEnforcer):
             SyncPostgresGatewaysAPI, instance=True, users=pg_gw_users, tables=pg_gw_tables
         )
         flip_spec_set_on(self.postgres_gateway)
+
+        self.projects = create_autospec(SyncProjectsAPI, instance=True, spec_set=True)
 
         three_d_asset_mappings = create_autospec(Sync3DAssetMappingAPI, instance=True, spec_set=True)
         three_d_files = create_autospec(Sync3DFilesAPI, instance=True, spec_set=True)

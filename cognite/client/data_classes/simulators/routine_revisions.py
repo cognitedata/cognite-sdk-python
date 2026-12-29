@@ -6,9 +6,7 @@ from abc import ABC, abstractmethod
 from collections import UserList
 from collections.abc import MutableMapping, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, cast
-
-from typing_extensions import Self
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, Self, cast
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -812,6 +810,5 @@ class SimulatorRoutineOutputList(UserList[SimulatorRoutineOutput]):
 
 
 _INPUT_CLASS_BY_TYPE: dict[str, type[SimulatorRoutineInput]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in itertools.chain(SimulatorRoutineInput.__subclasses__())
+    subclass._type: subclass for subclass in itertools.chain(SimulatorRoutineInput.__subclasses__())
 }

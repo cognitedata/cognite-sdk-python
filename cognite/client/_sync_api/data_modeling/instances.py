@@ -1,21 +1,19 @@
 """
 ===============================================================================
-8119eac43b13e45670dd42119b853c41
 This file is auto-generated from the Async API modules, - do not edit manually!
 ===============================================================================
 """
 
 from __future__ import annotations
 
-import logging
 from collections.abc import Awaitable, Callable, Iterator, Sequence
 from datetime import timedelta
-from typing import TYPE_CHECKING, Any, Literal, TypeAlias, overload
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from cognite.client import AsyncCogniteClient
+from cognite.client._api.data_modeling.instances import Source
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client._sync_api_client import SyncAPIClient
-from cognite.client.data_classes import filters
 from cognite.client.data_classes.aggregations import (
     AggregatedNumberedValue,
     Histogram,
@@ -42,22 +40,14 @@ from cognite.client.data_classes.data_modeling.instances import (
     T_Node,
     TargetUnit,
 )
-from cognite.client.data_classes.data_modeling.query import Query, QueryResult, QuerySync, SourceSelector
+from cognite.client.data_classes.data_modeling.query import Query, QueryResult, QuerySync
 from cognite.client.data_classes.data_modeling.sync import SubscriptionContext, SyncSessionWithCache
-from cognite.client.data_classes.data_modeling.views import View
-from cognite.client.data_classes.filters import _BASIC_FILTERS, Filter
+from cognite.client.data_classes.filters import Filter
 from cognite.client.utils._async_helpers import SyncIterator, run_sync
 from cognite.client.utils.useful_types import SequenceNotStr
 
 if TYPE_CHECKING:
-    from cognite.client import AsyncCogniteClient
-from cognite.client.data_classes.data_modeling.debug import DebugParameters
-
-_FILTERS_SUPPORTED: frozenset[type[Filter]] = _BASIC_FILTERS.union(
-    {filters.Nested, filters.HasData, filters.MatchAll, filters.Overlaps, filters.InstanceReferences}
-)
-logger = logging.getLogger(__name__)
-Source: TypeAlias = SourceSelector | View | ViewId | tuple[str, str] | tuple[str, str, str]
+    from cognite.client.data_classes.data_modeling.debug import DebugParameters
 
 
 class SyncInstancesAPI(SyncAPIClient):
@@ -699,8 +689,8 @@ class SyncInstancesAPI(SyncAPIClient):
             Using helper function to create valid graphql timestamp for a datetime object:
 
                 >>> from cognite.client.utils import datetime_to_ms_iso_timestamp
-                >>> from datetime import datetime, timezone
-                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=timezone.utc)
+                >>> from datetime import UTC, datetime
+                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=UTC)
                 >>> data_model_timestamp = datetime_to_ms_iso_timestamp(
                 ...     my_date
                 ... )  # "2020-03-14T15:09:26.535+00:00"
@@ -1186,7 +1176,8 @@ class SyncInstancesAPI(SyncAPIClient):
             initial load and only receive live updates.
 
             When using ``"two_phase"``, the backfill phase is over when the number of instances returned is smaller than
-            the limit (including 0).
+            the limit (including 0). ``QueryResult.cursor_caught_up`` tells you directly whether each cursor has caught
+            up, which is the easier way to follow the sync to the end.
 
         Args:
             query (QuerySync): The query for instances.

@@ -2,9 +2,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, ClassVar, cast
-
-from typing_extensions import Self
+from typing import Any, ClassVar, Self, cast
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -214,7 +212,7 @@ class PrincipalList(CogniteResourceList[Principal]):
 
 # Build the mapping AFTER all classes are defined
 _PRINCIPAL_CLS_BY_TYPE: dict[str, type[Principal]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
+    subclass._type: subclass
     for subclass in Principal.__subclasses__()
     if hasattr(subclass, "_type") and not getattr(subclass, "__abstractmethods__", None)
 }

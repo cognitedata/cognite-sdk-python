@@ -12,6 +12,7 @@ from cognite.client import _cognite_client, config, credentials
 from cognite.client._api import (
     ai,
     assets,
+    data_products,
     data_sets,
     datapoints,
     datapoints_subscriptions,
@@ -20,6 +21,8 @@ from cognite.client._api import (
     events,
     files,
     iam,
+    integrations,
+    projects,
     raw,
     relationships,
     sequences,
@@ -103,6 +106,9 @@ class TestDocstringExamples:
     def test_data_sets(self) -> None:
         run_docstring_tests(data_sets)
 
+    def test_data_products(self) -> None:
+        run_docstring_tests(data_products)
+
     def test_events(self) -> None:
         run_docstring_tests(events)
 
@@ -121,6 +127,9 @@ class TestDocstringExamples:
 
     def test_iam(self) -> None:
         run_docstring_tests(iam)
+
+    def test_projects(self) -> None:
+        run_docstring_tests(projects)
 
     @pytest.mark.dsl
     def test_sequences(self) -> None:
@@ -155,7 +164,16 @@ class TestDocstringExamples:
         run_docstring_tests(units)
 
     def test_config(self) -> None:
-        run_docstring_tests(config)
+        # Note: GlobalConfig's docstring examples mutate the real, singleton 'global_config'.
+        # Doctests have no monkeypatch/fixture teardown, so we need to very carefully do this
+        # ourselves to not get test pollution... (this was painful to debug)
+        original_settings = vars(config.global_config).copy()
+        original_settings["status_forcelist"] = original_settings["status_forcelist"].copy()
+        try:
+            run_docstring_tests(config)
+        finally:
+            for key, value in original_settings.items():
+                setattr(config.global_config, key, value)
 
     def test_hosted_extractors(self) -> None:
         run_docstring_tests(mappings)
@@ -171,6 +189,17 @@ class TestDocstringExamples:
         run_docstring_tests(ai)
         run_docstring_tests(ai.tools)
         run_docstring_tests(ai.tools.documents)
+
+    @pytest.mark.dsl
+    def test_ai_time_series(self) -> None:
+        run_docstring_tests(ai.time_series)
+
+    def test_integrations(self) -> None:
+        # Not running the examples in `integrations` itself: the `sync` example loops on `res.more_data`,
+        # which is always truthy for the mocked client.
+        run_docstring_tests(integrations.config)
+        run_docstring_tests(integrations.errors)
+        run_docstring_tests(integrations.history)
 
     def test_simulators(self) -> None:
         run_docstring_tests(simulators)

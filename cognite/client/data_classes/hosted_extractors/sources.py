@@ -3,10 +3,8 @@ from __future__ import annotations
 import itertools
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
-from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, NoReturn, cast
-
-from typing_extensions import Self
+from dataclasses import dataclass, field
+from typing import Any, ClassVar, Literal, NoReturn, Self, cast
 
 from cognite.client.data_classes._base import (
     CognitePrimitiveUpdate,
@@ -148,6 +146,8 @@ class EventHubSourceWrite(SourceWrite):
 
     _type = "eventhub"
 
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"key_value"})
+
     def __init__(
         self,
         external_id: str,
@@ -190,7 +190,7 @@ class EventHubSource(Source):
         external_id (str): The external ID provided by the client. Must be unique for the resource type.
         host (str): URL of the event hub consumer endpoint.
         event_hub_name (str): Name of the event hub
-        key_name (str): The name of the Event Hub key to use.
+        key_name (str | None): The name of the Event Hub key to use. Not returned for sources using `clientCredentials` authentication.
         created_time (int): No description.
         last_updated_time (int): No description.
         consumer_group (str | None): The event hub consumer group to use. Microsoft recommends having a distinct consumer group for each application consuming data from event hub. If left out, this uses the default consumer group.
@@ -203,7 +203,7 @@ class EventHubSource(Source):
         external_id: str,
         host: str,
         event_hub_name: str,
-        key_name: str,
+        key_name: str | None,
         created_time: int,
         last_updated_time: int,
         consumer_group: str | None = None,
@@ -225,7 +225,7 @@ class EventHubSource(Source):
             external_id=resource["externalId"],
             host=resource["host"],
             event_hub_name=resource["eventHubName"],
-            key_name=resource["keyName"],
+            key_name=resource.get("keyName"),
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
             consumer_group=resource.get("consumerGroup"),
@@ -859,8 +859,11 @@ class AuthenticationWrite(CogniteResource, ABC):
 @dataclass
 class BasicAuthenticationWrite(AuthenticationWrite):
     _type = "basic"
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"password"})
+
     username: str
-    password: str
+    password: str = field(repr=False)
 
     @classmethod
     def _load_authentication(cls, resource: dict[str, Any]) -> Self:
@@ -870,8 +873,13 @@ class BasicAuthenticationWrite(AuthenticationWrite):
 @dataclass
 class RESTHeaderAuthenticationWrite(AuthenticationWrite):
     _type = "header"
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"value"})
+    # 'value' only means a credential in an object that reports this type:
+    _SENSITIVE_TYPES: ClassVar[frozenset[str]] = frozenset({"header"})
+
     key: str
-    value: str
+    value: str = field(repr=False)
 
     @classmethod
     def _load_authentication(cls, resource: dict[str, Any]) -> Self:
@@ -884,8 +892,12 @@ class RESTHeaderAuthenticationWrite(AuthenticationWrite):
 @dataclass
 class RESTQueryAuthenticationWrite(AuthenticationWrite):
     _type = "query"
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"value"})
+    _SENSITIVE_TYPES: ClassVar[frozenset[str]] = frozenset({"query"})
+
     key: str
-    value: str
+    value: str = field(repr=False)
 
     @classmethod
     def _load_authentication(cls, resource: dict[str, Any]) -> Self:
@@ -898,10 +910,13 @@ class RESTQueryAuthenticationWrite(AuthenticationWrite):
 @dataclass
 class RESTClientCredentialsAuthenticationWrite(AuthenticationWrite):
     _type = "clientCredentials"
+
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"client_secret"})
+
     client_id: str
-    client_secret: str
+    client_secret: str = field(repr=False)
     token_url: str
-    scopes: str
+    scopes: str | None
     default_expires_in: str | None
 
     @classmethod
@@ -910,7 +925,7 @@ class RESTClientCredentialsAuthenticationWrite(AuthenticationWrite):
             client_id=resource["clientId"],
             client_secret=resource["clientSecret"],
             token_url=resource["tokenUrl"],
-            scopes=resource["scopes"],
+            scopes=resource.get("scopes"),
             default_expires_in=resource.get("defaultExpiresIn"),
         )
 
@@ -927,10 +942,15 @@ class CACertificateWrite(CogniteResource):
 
 @dataclass
 class AuthCertificateWrite(CogniteResource):
+    _SENSITIVE_FIELDS: ClassVar[frozenset[str]] = frozenset({"key", "key_password"})
+    # The field 'key' holds the private key, but that is a very generic name which we can't redact
+    # everywhere automatically without a lot of false positives. Thus, we only do so for...:
+    _SENSITIVE_TYPES: ClassVar[frozenset[str]] = frozenset({"der", "pem"})
+
     type: Literal["der", "pem"]
     certificate: str
-    key: str
-    key_password: str | None
+    key: str = field(repr=False)
+    key_password: str | None = field(repr=False)
 
     @classmethod
     def _load(cls, resource: dict[str, Any]) -> Self:
@@ -1005,7 +1025,7 @@ class RESTClientCredentialsAuthentication(Authentication):
     _type = "clientCredentials"
     client_id: str
     tokenUrl: str
-    scopes: str
+    scopes: str | None
     defaultExpiresIn: str | None
 
     @classmethod
@@ -1013,7 +1033,7 @@ class RESTClientCredentialsAuthentication(Authentication):
         return cls(
             client_id=resource["clientId"],
             tokenUrl=resource["tokenUrl"],
-            scopes=resource["scopes"],
+            scopes=resource.get("scopes"),
             defaultExpiresIn=resource.get("defaultExpiresIn"),
         )
 
@@ -1039,13 +1059,12 @@ class AuthCertificate(CogniteResource):
 
 
 _SOURCE_WRITE_CLASS_BY_TYPE: dict[str, type[SourceWrite]] = {
-    subclass._type: subclass  # type: ignore[misc, attr-defined]
+    subclass._type: subclass
     for subclass in itertools.chain(SourceWrite.__subclasses__(), _MQTTSourceWrite.__subclasses__())
 }
 
 _SOURCE_CLASS_BY_TYPE: dict[str, type[Source]] = {
-    subclass._type: subclass  # type: ignore[misc, attr-defined]
-    for subclass in itertools.chain(Source.__subclasses__(), _MQTTSource.__subclasses__())
+    subclass._type: subclass for subclass in itertools.chain(Source.__subclasses__(), _MQTTSource.__subclasses__())
 }
 
 _SOURCE_UPDATE_BY_TYPE: dict[str, type[SourceUpdate]] = {
@@ -1054,11 +1073,9 @@ _SOURCE_UPDATE_BY_TYPE: dict[str, type[SourceUpdate]] = {
 }
 
 _AUTHENTICATION_WRITE_CLASS_BY_TYPE: dict[str, type[AuthenticationWrite]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in AuthenticationWrite.__subclasses__()
+    subclass._type: subclass for subclass in AuthenticationWrite.__subclasses__()
 }
 
 _AUTHENTICATION_CLASS_BY_TYPE: dict[str, type[Authentication]] = {
-    subclass._type: subclass  # type: ignore[type-abstract]
-    for subclass in Authentication.__subclasses__()
+    subclass._type: subclass for subclass in Authentication.__subclasses__()
 }

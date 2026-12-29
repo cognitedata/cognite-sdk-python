@@ -5,10 +5,8 @@ from abc import ABC, abstractmethod
 from collections import UserList
 from collections.abc import Collection, Sequence
 from dataclasses import dataclass
-from typing import Any, ClassVar, Literal, TypeAlias, cast, final
+from typing import Any, ClassVar, Literal, Self, TypeAlias, cast, final
 from zoneinfo import ZoneInfo
-
-from typing_extensions import Self
 
 from cognite.client.data_classes._base import (
     CogniteResource,
@@ -30,11 +28,12 @@ from cognite.client.utils._text import convert_all_keys_to_camel_case, to_snake_
 
 TaskStatus: TypeAlias = Literal[
     "in_progress",
-    "cancelled",
+    "canceled",
     "failed",
     "failed_with_terminal_error",
     "completed",
     "completed_with_errors",
+    "scheduled",
     "timed_out",
     "skipped",
 ]
@@ -1130,6 +1129,7 @@ class WorkflowVersion(WorkflowVersionCore):
         workflow_definition (WorkflowDefinition): The workflow definition of the workflow version.
         created_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
         last_updated_time (int): The number of milliseconds since 00:00:00 Thursday, 1 January 1970, Coordinated Universal Time (UTC), minus leap seconds.
+        warnings (list[str] | None): Non-blocking warnings about referenced functions that are not ready for execution. Only populated when returned from the create/upsert endpoint, always None when listing or retrieving workflow versions. Defaults to None.
     """
 
     def __init__(
@@ -1139,11 +1139,13 @@ class WorkflowVersion(WorkflowVersionCore):
         workflow_definition: WorkflowDefinition,
         created_time: int,
         last_updated_time: int,
+        warnings: list[str] | None = None,
     ) -> None:
         super().__init__(workflow_external_id=workflow_external_id, version=version)
         self.workflow_definition = workflow_definition
         self.created_time = created_time
         self.last_updated_time = last_updated_time
+        self.warnings = warnings
 
     @classmethod
     def _load(cls, resource: dict) -> WorkflowVersion:
@@ -1153,16 +1155,20 @@ class WorkflowVersion(WorkflowVersionCore):
             workflow_definition=WorkflowDefinition._load(resource["workflowDefinition"]),
             created_time=resource["createdTime"],
             last_updated_time=resource["lastUpdatedTime"],
+            warnings=resource.get("warnings"),
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
-        return {
+        output = {
             "workflowExternalId" if camel_case else "workflow_external_id": self.workflow_external_id,
             "version": self.version,
             "workflowDefinition" if camel_case else "workflow_definition": self.workflow_definition.dump(camel_case),
             "createdTime" if camel_case else "created_time": self.created_time,
             "lastUpdatedTime" if camel_case else "last_updated_time": self.last_updated_time,
         }
+        if self.warnings:
+            output["warnings"] = self.warnings
+        return output
 
     def as_write(self) -> WorkflowVersionUpsert:
         """Returns a WorkflowVersionUpsert object with the same data."""
@@ -1646,8 +1652,7 @@ class WorkflowRecordStreamTriggerRule(WorkflowTriggerRule):
 
 
 _TRIGGER_RULE_BY_TYPE: dict[str, type[WorkflowTriggerRule]] = {
-    subclass._trigger_type: subclass  # type: ignore
-    for subclass in WorkflowTriggerRule.__subclasses__()
+    subclass._trigger_type: subclass for subclass in WorkflowTriggerRule.__subclasses__()
 }
 
 

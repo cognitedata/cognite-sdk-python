@@ -20,6 +20,8 @@ from cognite.client.data_classes.data_modeling.ids import (
     IndexIdentifier,
     _load_identifier,
 )
+from cognite.client.utils._auxiliary import no_op, split_into_chunks, unpack_items, unpack_items_in_payload
+from cognite.client.utils._concurrency import AsyncSDKTask, execute_async_tasks
 
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient
@@ -34,6 +36,8 @@ class ContainersAPI(APIClient):
         self._DELETE_LIMIT = 100
         self._RETRIEVE_LIMIT = 100
         self._CREATE_LIMIT = 100
+        self._DELETE_CONSTRAINTS_LIMIT = 10
+        self._DELETE_INDEXES_LIMIT = 10
 
     def _get_semaphore(self, operation: Literal["read_schema", "write_schema"]) -> asyncio.BoundedSemaphore:
         from cognite.client import global_config
@@ -216,14 +220,24 @@ class ContainersAPI(APIClient):
             }
             for constraint_id in ids
         ]
-        res = await self._post(
-            url_path=f"{self._RESOURCE_PATH}/{constraint_or_index}/delete",
-            json={"items": items},
-            semaphore=self._get_semaphore("write_schema"),
+        limit = self._DELETE_CONSTRAINTS_LIMIT if constraint_or_index == "constraints" else self._DELETE_INDEXES_LIMIT
+        tasks = [
+            AsyncSDKTask(
+                self._post,
+                url_path=f"{self._RESOURCE_PATH}/{constraint_or_index}/delete",
+                json={"items": chunk},
+                semaphore=self._get_semaphore("write_schema"),
+            )
+            for chunk in split_into_chunks(items, limit)
+        ]
+        summary = await execute_async_tasks(tasks)
+        summary.raise_compound_exception_if_failed_tasks(
+            task_unwrap_fn=unpack_items_in_payload,
+            task_list_element_unwrap_fn=no_op,
         )
         return [
             (ContainerId(space=item["space"], external_id=item["containerExternalId"]), item["identifier"])
-            for item in res.json()["items"]
+            for item in summary.joined_results(unpack_items)
         ]
 
     async def list(

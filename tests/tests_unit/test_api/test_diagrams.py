@@ -9,6 +9,7 @@ from _pytest.monkeypatch import MonkeyPatch
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client._api.diagrams import DiagramsAPI
 from cognite.client.data_classes.contextualization import DetectJobBundle, DiagramDetectResults
+from cognite.client.exceptions import CogniteModelFailedError
 
 if TYPE_CHECKING:
     from cognite.client import CogniteClient
@@ -70,3 +71,43 @@ class TestPNIDParsingUnit:
         monkeypatch.setattr(async_client.diagrams, "_DETECT_API_STATUS_JOB_LIMIT", 1)
         with pytest.raises(ValueError):
             _, _unposted_jobs = cognite_client.diagrams.detect(file_ids=file_ids, entities=entities, multiple_jobs=True)
+
+    @patch.object(DiagramsAPI, "_post")
+    async def test_detect_multiple_jobs_posts_each_batch_once(
+        self,
+        mocked_diagrams_post: MagicMock,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        monkeypatch: MonkeyPatch,
+    ) -> None:
+        mock_response = {
+            "createdTime": 1337,
+            "items": [],
+            "jobId": 1,
+            "status": "Queued",
+            "statusTime": 1337,
+            "startTime": 1337,
+        }
+        mocked_diagrams_post.return_value = Mock(json=lambda: mock_response)
+        monkeypatch.setattr(async_client.diagrams, "_DETECT_API_FILE_LIMIT", 2)
+
+        cognite_client.diagrams.detect(file_ids=[1, 2, 3, 4, 5], entities=[{"name": "A"}], multiple_jobs=True)
+
+        posted_items = [call.kwargs["json"]["items"] for call in mocked_diagrams_post.call_args_list]
+        assert posted_items == [
+            [{"fileId": 1}, {"fileId": 2}],
+            [{"fileId": 3}, {"fileId": 4}],
+            [{"fileId": 5}],
+        ]
+
+
+class TestJobStatus:
+    async def test_wait_for_completion_raises_on_timeout_status(self) -> None:
+        job = DiagramDetectResults(job_id=1, status="Running", status_time=0, created_time=0, items=[], start_time=0)
+
+        async def set_timeout_status() -> None:
+            job.status = "Timeout"
+
+        with patch.object(job, "update_status_async", side_effect=set_timeout_status):
+            with pytest.raises(CogniteModelFailedError, match="Timeout"):
+                await job.wait_for_completion_async(interval=0)

@@ -22,16 +22,14 @@ from __future__ import annotations
 
 from abc import abstractmethod
 from collections.abc import Mapping, Sequence
-from enum import Enum
-from typing import Any, ClassVar
-
-from typing_extensions import Self
+from enum import StrEnum
+from typing import Any, ClassVar, Self
 
 from cognite.client.data_classes._base import CogniteResource
 from cognite.client.data_classes.data_modeling._validation import validate_property_path
+from cognite.client.data_classes.data_modeling.ids import PropertyPath
 from cognite.client.data_classes.filters import Filter
 from cognite.client.utils._text import convert_all_keys_to_snake_case, to_snake_case
-from cognite.client.utils.useful_types import SequenceNotStr
 
 
 def _dump_aggregate_value(value: Any) -> Any:
@@ -107,11 +105,11 @@ class Aggregate(CogniteResource):
 
 
 class Average(Aggregate):
-    """Average aggregate over a container property."""
+    """Average aggregate over a container or view property."""
 
     _aggregate_name = "avg"
 
-    def __init__(self, property: SequenceNotStr[str]) -> None:
+    def __init__(self, property: PropertyPath) -> None:
         self.property = validate_property_path(property)
 
     def _dump_body(self) -> dict[str, Any]:
@@ -123,7 +121,7 @@ class Count(Aggregate):
 
     _aggregate_name = "count"
 
-    def __init__(self, property: SequenceNotStr[str] | None = None) -> None:
+    def __init__(self, property: PropertyPath | None = None) -> None:
         self.property = validate_property_path(property) if property is not None else None
 
     def _dump_body(self) -> dict[str, Any]:
@@ -135,7 +133,7 @@ class Min(Aggregate):
 
     _aggregate_name = "min"
 
-    def __init__(self, property: SequenceNotStr[str]) -> None:
+    def __init__(self, property: PropertyPath) -> None:
         self.property = validate_property_path(property)
 
     def _dump_body(self) -> dict[str, Any]:
@@ -147,7 +145,7 @@ class Max(Aggregate):
 
     _aggregate_name = "max"
 
-    def __init__(self, property: SequenceNotStr[str]) -> None:
+    def __init__(self, property: PropertyPath) -> None:
         self.property = validate_property_path(property)
 
     def _dump_body(self) -> dict[str, Any]:
@@ -155,11 +153,11 @@ class Max(Aggregate):
 
 
 class Sum(Aggregate):
-    """Sum aggregate over a container property."""
+    """Sum aggregate over a container or view property."""
 
     _aggregate_name = "sum"
 
-    def __init__(self, property: SequenceNotStr[str]) -> None:
+    def __init__(self, property: PropertyPath) -> None:
         self.property = validate_property_path(property)
 
     def _dump_body(self) -> dict[str, Any]:
@@ -173,7 +171,7 @@ class UniqueValues(Aggregate):
 
     def __init__(
         self,
-        property: SequenceNotStr[str],
+        property: PropertyPath,
         aggregates: Mapping[str, Aggregate | dict[str, Any]] | None = None,
         size: int | None = None,
     ):
@@ -197,7 +195,7 @@ class NumberHistogram(Aggregate):
 
     def __init__(
         self,
-        property: SequenceNotStr[str],
+        property: PropertyPath,
         interval: float,
         aggregates: Mapping[str, Aggregate | dict[str, Any]] | None = None,
         hard_bounds: Mapping[str, float] | None = None,
@@ -223,7 +221,7 @@ class TimeHistogram(Aggregate):
 
     def __init__(
         self,
-        property: SequenceNotStr[str],
+        property: PropertyPath,
         *,
         calendar_interval: str | None = None,
         fixed_interval: str | None = None,
@@ -273,7 +271,7 @@ class Filters(Aggregate):
         return body
 
 
-class MovingFunctions(str, Enum):
+class MovingFunctions(StrEnum):
     """How a :class:`MovingFunction` reduces each window of buckets to a single number.
 
     ``MAX``, ``MIN`` and ``SUM`` take that statistic over the window. ``UNWEIGHTED_AVG`` averages the

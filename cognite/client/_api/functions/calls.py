@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Sequence
+from typing import overload
+
 from cognite.client._api.functions.utils import _get_function_identifier, _get_function_internal_id
 from cognite.client._api_client import APIClient
 from cognite.client._constants import DEFAULT_LIMIT_READ
@@ -34,7 +37,7 @@ class FunctionCallsAPI(APIClient):
         Args:
             function_id (int | None): ID of the function on which the calls were made.
             function_external_id (str | None): External ID of the function on which the calls were made.
-            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout"].
+            status (str | None): Status of the call. Possible values ["Running", "Failed", "Completed", "Timeout", "ConcurrencyLimitExceeded"].
             schedule_id (int | None): Schedule id from which the call belongs (if any).
             start_time (dict[str, int] | None): Start time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
             end_time (dict[str, int] | None): End time of the call. Possible keys are `min` and `max`, with values given as time stamps in ms.
@@ -76,21 +79,41 @@ class FunctionCallsAPI(APIClient):
             list_cls=FunctionCallList,
         )
 
+    @overload
     async def retrieve(
         self,
         call_id: int,
         function_id: int | None = None,
         function_external_id: str | None = None,
-    ) -> FunctionCall | None:
-        """`Retrieve a single function call by id <https://api-docs.cognite.com/20230101/tag/Function-calls/operation/byIdsFunctionCalls>`_.
+        ignore_unknown_ids: bool = False,
+    ) -> FunctionCall | None: ...
+
+    @overload
+    async def retrieve(
+        self,
+        call_id: Sequence[int],
+        function_id: int | None = None,
+        function_external_id: str | None = None,
+        ignore_unknown_ids: bool = False,
+    ) -> FunctionCallList: ...
+
+    async def retrieve(
+        self,
+        call_id: int | Sequence[int],
+        function_id: int | None = None,
+        function_external_id: str | None = None,
+        ignore_unknown_ids: bool = False,
+    ) -> FunctionCall | FunctionCallList | None:
+        """`Retrieve one or more function calls by id <https://api-docs.cognite.com/20230101/tag/Function-calls/operation/byIdsFunctionCalls>`_.
 
         Args:
-            call_id (int): ID of the call.
-            function_id (int | None): ID of the function on which the call was made.
-            function_external_id (str | None): External ID of the function on which the call was made.
+            call_id (int | Sequence[int]): ID or list of IDs of the calls.
+            function_id (int | None): ID of the function on which the call(s) were made.
+            function_external_id (str | None): External ID of the function on which the call(s) were made.
+            ignore_unknown_ids (bool): Ignore call IDs that are not found rather than throw an exception. Only used when retrieving multiple calls.
 
         Returns:
-            FunctionCall | None: Requested function call or None if either call ID or function identifier is not found.
+            FunctionCall | FunctionCallList | None: The requested function call(s). For a single ID, None if either the call ID or the function identifier is not found.
 
         Examples:
 
@@ -101,6 +124,10 @@ class FunctionCallsAPI(APIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> call = client.functions.calls.retrieve(call_id=2, function_id=1)
 
+            Retrieve multiple function calls:
+
+                >>> calls = client.functions.calls.retrieve(call_id=[2, 3], function_id=1)
+
             Retrieve function call directly on a function object:
 
                 >>> func = client.functions.retrieve(id=1)
@@ -108,14 +135,13 @@ class FunctionCallsAPI(APIClient):
         """
         identifier = _get_function_identifier(function_id, function_external_id)
         function_id = await _get_function_internal_id(self._cognite_client, identifier)
-
-        resource_path = self._RESOURCE_PATH.format(function_id)
-
+        identifiers = IdentifierSequence.load(ids=call_id)
         return await self._retrieve_multiple(
-            resource_path=resource_path,
-            identifiers=IdentifierSequence.load(ids=call_id).as_singleton(),
+            resource_path=self._RESOURCE_PATH.format(function_id),
+            identifiers=identifiers,
             resource_cls=FunctionCall,
             list_cls=FunctionCallList,
+            ignore_unknown_ids=None if identifiers.is_singleton() else ignore_unknown_ids,
         )
 
     async def get_response(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -33,15 +33,15 @@ class TestTimestampRange:
         assert {"childCount": 23, "depth": 1, "path": []} == ag.dump(camel_case=True)
 
     def test_datetime(self) -> None:
-        min_time = datetime.fromtimestamp(1767222000, timezone.utc)  # 2026-01-01 00:00:00 GMT+01
-        max_time = datetime.fromtimestamp(1767308400, timezone.utc)  # 2026-01-02 00:00:00 GMT+01
+        min_time = datetime.fromtimestamp(1767222000, UTC)  # 2026-01-01 00:00:00 GMT+01
+        max_time = datetime.fromtimestamp(1767308400, UTC)  # 2026-01-02 00:00:00 GMT+01
         tsr = TimestampRange(min=min_time, max=max_time)
         assert tsr.min == 1767222000000
         assert tsr.max == 1767308400000
         assert {"min": 1767222000000, "max": 1767308400000} == tsr.dump()
 
     def test_time_shift_string(self) -> None:
-        now_time = int(datetime.now(timezone.utc).timestamp() * 1000)
+        now_time = int(datetime.now(UTC).timestamp() * 1000)
         day_ago_time = now_time - timedelta(days=1) // timedelta(milliseconds=1)
         tsr = TimestampRange(min="1d-ago", max="now")
         # NOTE: Using approx because of the small time difference between calls

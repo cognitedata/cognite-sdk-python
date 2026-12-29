@@ -29,7 +29,7 @@ from docs.source.headings import headings
 
 # If your documentation needs a minimal Sphinx version, state it here.
 #
-needs_sphinx = "8.1"
+needs_sphinx = "9.0"
 
 # Add any Sphinx extension module names here, as strings. They can be
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
@@ -191,6 +191,20 @@ texinfo_documents = [
 ]
 
 python_maximum_signature_line_length = 80
+
+# Anchors for newly added sections don't exist on readthedocs until after the PR is merged.
+# List them here to unblock merging — this list can be emptied once the docs are published.
+linkcheck_anchors_ignore = [
+    "ssl-certificate-configuration",
+]
+
+# support.cognite.com redirects to the Zendesk help center. Cloudflare bot
+# protection in front of that host answers linkcheck with 403 often enough to
+# fail CI, while browsers still reach the page.
+linkcheck_ignore = [
+    r"https://support\.cognite\.com/?",
+    r"https://cognite\.zendesk\.com/hc/en-us/?",
+]
 
 # Patch Sphinx to hide @overload signatures in docs
 # Sphinx's autodoc uses ModuleAnalyzer.overloads via the parser

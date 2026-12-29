@@ -3,9 +3,7 @@ from __future__ import annotations
 from abc import ABC
 from collections.abc import Iterable, Sequence
 from functools import cached_property
-from typing import Any, cast
-
-from typing_extensions import Self
+from typing import Any, Self, cast
 
 from cognite.client.data_classes._base import (
     CogniteResourceList,

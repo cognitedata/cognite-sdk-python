@@ -4,8 +4,9 @@ import asyncio
 import inspect
 import logging
 import random
+from collections import UserList
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterable, Sequence
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -130,7 +131,16 @@ class _TypedNodeOrEdgeListAdapter:
 
 
 class _NodeOrEdgeApplyResultList(CogniteResourceList):
-    _RESOURCE = (NodeApplyResult, EdgeApplyResult)  # type: ignore[assignment]
+    def __init__(self, resources: Sequence[NodeApplyResult | EdgeApplyResult]) -> None:
+        if resources and not isinstance(resources[0], (NodeApplyResult, EdgeApplyResult)):
+            raise TypeError(
+                f"All resources for class '{self.__class__.__name__}' must be of type "
+                f"'{NodeApplyResult.__name__}' or '{EdgeApplyResult.__name__}', not '{type(resources[0])}'."
+            )
+        # Mixed node/edge adapter: intentionally opts out of the single-resource `_RESOURCE` contract.
+        # `CogniteResourceList.__init__` requires `_RESOURCE` and enforces a single resource type,
+        # so we initialize list storage via `UserList.__init__` directly.
+        UserList.__init__(self, resources)
 
     @classmethod
     def _load(cls, resource_list: Iterable[dict[str, Any]] | str) -> _NodeOrEdgeApplyResultList:
@@ -632,14 +642,20 @@ class InstancesAPI(APIClient):
         )
 
         class _NodeOrEdgeList(CogniteResourceList):
-            _RESOURCE = (node_cls, edge_cls)  # type: ignore[assignment]
-
             def __init__(
                 self,
                 resources: list[Node | Edge],
                 typing: TypeInformation | None,
             ):
-                super().__init__(resources)
+                if resources and not isinstance(resources[0], (node_cls, edge_cls)):
+                    raise TypeError(
+                        f"All resources for class '{self.__class__.__name__}' must be of type "
+                        f"'{node_cls.__name__}' or '{edge_cls.__name__}', not '{type(resources[0])}'."
+                    )
+                # Mixed node/edge adapter: intentionally opts out of the single-resource `_RESOURCE` contract.
+                # `CogniteResourceList.__init__` requires `_RESOURCE` and enforces a single resource type,
+                # so we initialize list storage via `UserList.__init__` directly.
+                UserList.__init__(self, resources)
                 self.typing = typing
 
             @classmethod
@@ -914,7 +930,7 @@ class InstancesAPI(APIClient):
                     if not error_backoff.has_progressed():
                         query.cursors = cursors
                         result = await self.sync(query)
-                        subscription_context.last_successful_sync = datetime.now(tz=timezone.utc)
+                        subscription_context.last_successful_sync = datetime.now(tz=UTC)
 
                     try:
                         # Support both sync and async callbacks
@@ -928,12 +944,16 @@ class InstancesAPI(APIClient):
                         continue  # Skip to the next iteration
 
                     # Only progress the cursor if the callback executed successfully
-                    subscription_context.last_successful_callback = datetime.now(tz=timezone.utc)
+                    subscription_context.last_successful_callback = datetime.now(tz=UTC)
                     cursors = result.cursors
                     error_backoff.reset()
 
-                    data_is_present = any(len(instances) > 0 for instances in result.data.values())
-                    delay = throttle_seconds if data_is_present else poll_delay_seconds
+                    if result.cursor_caught_up:
+                        # With partial responses, an empty batch does not mean we've caught up:
+                        more_data_available = not all(result.cursor_caught_up.values())
+                    else:
+                        more_data_available = any(len(instances) > 0 for instances in result.data.values())
+                    delay = throttle_seconds if more_data_available else poll_delay_seconds
                     logger.debug(f"Waiting {delay:.2f} seconds before polling sync endpoint again...")
                     await asyncio.sleep(delay)
 
@@ -1081,8 +1101,8 @@ class InstancesAPI(APIClient):
             Using helper function to create valid graphql timestamp for a datetime object:
 
                 >>> from cognite.client.utils import datetime_to_ms_iso_timestamp
-                >>> from datetime import datetime, timezone
-                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=timezone.utc)
+                >>> from datetime import UTC, datetime
+                >>> my_date = datetime(2020, 3, 14, 15, 9, 26, 535000, tzinfo=UTC)
                 >>> data_model_timestamp = datetime_to_ms_iso_timestamp(
                 ...     my_date
                 ... )  # "2020-03-14T15:09:26.535+00:00"
@@ -1664,7 +1684,8 @@ class InstancesAPI(APIClient):
             initial load and only receive live updates.
 
             When using ``"two_phase"``, the backfill phase is over when the number of instances returned is smaller than
-            the limit (including 0).
+            the limit (including 0). ``QueryResult.cursor_caught_up`` tells you directly whether each cursor has caught
+            up, which is the easier way to follow the sync to the end.
 
         Args:
             query (QuerySync): The query for instances.
@@ -1780,6 +1801,7 @@ class InstancesAPI(APIClient):
             cursors=json_payload["nextCursor"],
             typing=json_payload.get("typing"),
             debug=json_payload.get("debug"),
+            cursor_caught_up=json_payload.get("cursorCaughtUp"),
         )
 
     async def sync_with_file_cache(

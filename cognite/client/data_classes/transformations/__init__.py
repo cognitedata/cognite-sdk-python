@@ -29,6 +29,9 @@ from cognite.client.data_classes.transformations.common import (
 from cognite.client.data_classes.transformations.externaldata import (  # noqa: F401
     ExternalDataSource,
     ExternalDataSourceList,
+    ExternalDataSourceRotatedKeys,
+    ExternalDataSourceRotatedKeysList,
+    ExternalDataSourceRotateKeys,
     ExternalDataSourceUsability,
     ExternalDataSourceWrite,
     ExternalDataSourceWriteList,
@@ -39,6 +42,13 @@ from cognite.client.data_classes.transformations.externaldata import (  # noqa: 
     OneLakeLocationDescription,
     OneLakeSettings,
     OneLakeSettingsWrite,
+    SnowflakeCredentials,
+    SnowflakeCredentialsWrite,
+    SnowflakeExternalDataSource,
+    SnowflakeExternalDataSourceWrite,
+    SnowflakeLocationDescription,
+    SnowflakeSettings,
+    SnowflakeSettingsWrite,
 )
 from cognite.client.data_classes.transformations.jobs import TransformationJob, TransformationJobList
 from cognite.client.data_classes.transformations.schedules import TransformationSchedule
@@ -49,6 +59,29 @@ from cognite.client.utils._text import convert_all_keys_to_camel_case, copy_doc_
 
 if TYPE_CHECKING:
     from cognite.client import AsyncCogniteClient
+
+
+def _warn_if_oidc_credentials_set(
+    source_oidc_credentials: OidcCredentials | None,
+    destination_oidc_credentials: OidcCredentials | None,
+) -> None:
+    deprecated = [
+        name
+        for name, value in (
+            ("source_oidc_credentials", source_oidc_credentials),
+            ("destination_oidc_credentials", destination_oidc_credentials),
+        )
+        if value is not None
+    ]
+    if deprecated:
+        replacement = ", ".join(name.replace("oidc_credentials", "nonce") for name in deprecated)
+        # Todo: Remove this warning in the next major version of the SDK.
+        warnings.warn(
+            f"Setting {', '.join(deprecated)} is deprecated. Use {replacement} instead. "
+            f"This will be removed in the next major version of the SDK.",
+            DeprecationWarning,
+            stacklevel=3,
+        )
 
 
 class SessionDetails:
@@ -217,6 +250,7 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
         source_session (SessionDetails | None): Details for the session used to read from the source project.
         destination_session (SessionDetails | None): Details for the session used to write to the destination project.
         tags (list[str] | None): No description.
+        data_domain_external_id (str | None): The external ID of the data domain this transformation belongs to.
     """
 
     def __init__(
@@ -245,7 +279,9 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
         source_session: SessionDetails | None = None,
         destination_session: SessionDetails | None = None,
         tags: list[str] | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
+        _warn_if_oidc_credentials_set(source_oidc_credentials, destination_oidc_credentials)
         self.external_id = external_id
         self.name = name
         self.ignore_null_fields = ignore_null_fields
@@ -254,6 +290,7 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
         self.source_nonce = source_nonce
         self.destination_nonce = destination_nonce
         self.data_set_id = data_set_id
+        self.data_domain_external_id = data_domain_external_id
         self.id = id
         self.query = query
         self.destination = destination
@@ -303,6 +340,10 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
             source_nonce=self.source_nonce,
             destination_nonce=self.destination_nonce,
             tags=self.tags,
+            # The default data domain can't be sent explicitly, so it is unset: leaving it out means "UNGOVERNED"
+            data_domain_external_id=None
+            if self.data_domain_external_id == "UNGOVERNED"
+            else self.data_domain_external_id,
         )
 
     @property
@@ -334,6 +375,7 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
             blocked=self.blocked,
             schedule=self.schedule,
             data_set_id=self.data_set_id,
+            data_domain_external_id=self.data_domain_external_id,
             source_nonce=self.source_nonce,
             destination_nonce=self.destination_nonce,
             source_session=self.source_session,
@@ -412,6 +454,7 @@ class Transformation(WriteableCogniteResourceWithClientRef["TransformationWrite"
             blocked=TransformationBlockedInfo._load_if(resource.get("blocked")),
             schedule=TransformationSchedule._load_if(resource.get("schedule")),
             data_set_id=resource.get("dataSetId"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
             source_nonce=NonceCredentials._load_if(resource.get("sourceNonce")),
             destination_nonce=NonceCredentials._load_if(resource.get("destinationNonce")),
             source_session=SessionDetails._load_if(resource.get("sourceSession")),
@@ -440,6 +483,7 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
         source_nonce (NonceCredentials | None): Single use credentials to bind to a CDF session for reading.
         destination_nonce (NonceCredentials | None): Single use credentials to bind to a CDF session for writing.
         tags (list[str] | None): No description.
+        data_domain_external_id (str | None): The external ID of the data domain this transformation belongs to. Leave out (None) for the "UNGOVERNED" data domain.
     """
 
     def __init__(
@@ -457,7 +501,9 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
         source_nonce: NonceCredentials | None = None,
         destination_nonce: NonceCredentials | None = None,
         tags: list[str] | None = None,
+        data_domain_external_id: str | None = None,
     ) -> None:
+        _warn_if_oidc_credentials_set(source_oidc_credentials, destination_oidc_credentials)
         self.external_id = external_id
         self.name = name
         self.ignore_null_fields = ignore_null_fields
@@ -466,6 +512,7 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
         self.source_nonce = source_nonce
         self.destination_nonce = destination_nonce
         self.data_set_id = data_set_id
+        self.data_domain_external_id = data_domain_external_id
         self.query = query
         self.destination = destination
         self.conflict_mode = conflict_mode
@@ -485,6 +532,7 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
             source_oidc_credentials=OidcCredentials._load_if(resource.get("sourceOidcCredentials")),
             destination_oidc_credentials=OidcCredentials._load_if(resource.get("destinationOidcCredentials")),
             data_set_id=resource.get("dataSetId"),
+            data_domain_external_id=resource.get("dataDomainExternalId"),
             source_nonce=NonceCredentials._load_if(resource.get("sourceNonce")),
             destination_nonce=NonceCredentials._load_if(resource.get("destinationNonce")),
             tags=resource.get("tags"),
@@ -505,6 +553,7 @@ class TransformationWrite(WriteableCogniteResource["TransformationWrite"], _Tran
             self.source_nonce,
             self.destination_nonce,
             self.tags,
+            self.data_domain_external_id,
         )
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
@@ -572,10 +621,25 @@ class TransformationUpdate(CogniteUpdate):
 
     @property
     def source_oidc_credentials(self) -> _PrimitiveTransformationUpdate:
+        # Todo: Remove this warning in the next major version of the SDK.
+        warnings.warn(
+            "Setting source_oidc_credentials is deprecated. Use source_nonce instead. "
+            "This will be removed in the next major version of the SDK.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
         return TransformationUpdate._PrimitiveTransformationUpdate(self, "sourceOidcCredentials")
 
     @property
     def destination_oidc_credentials(self) -> _PrimitiveTransformationUpdate:
+        # Todo: Remove this warning in the next major version of the SDK.
+        warnings.warn(
+            "Setting destination_oidc_credentials is deprecated. Use destination_nonce instead."
+            " This will be removed in the next major version of the SDK.",
+            DeprecationWarning,
+            stacklevel=2,
+        )
+
         return TransformationUpdate._PrimitiveTransformationUpdate(self, "destinationOidcCredentials")
 
     @property
@@ -597,6 +661,10 @@ class TransformationUpdate(CogniteUpdate):
     @property
     def data_set_id(self) -> _PrimitiveTransformationUpdate:
         return TransformationUpdate._PrimitiveTransformationUpdate(self, "dataSetId")
+
+    @property
+    def data_domain_external_id(self) -> _PrimitiveTransformationUpdate:
+        return TransformationUpdate._PrimitiveTransformationUpdate(self, "dataDomainExternalId")
 
     @property
     def tags(self) -> _ListTransformationUpdate:
@@ -626,6 +694,7 @@ class TransformationUpdate(CogniteUpdate):
             PropertySpec("is_public", is_nullable=False),
             PropertySpec("ignore_null_fields", is_nullable=False),
             PropertySpec("data_set_id"),
+            PropertySpec("data_domain_external_id"),
             PropertySpec("tags", is_list=True),
         ]
 
@@ -683,6 +752,7 @@ class TransformationFilter(CogniteFilter):
         last_updated_time (dict[str, Any] | TimestampRange | None): Range between two timestamps
         data_set_ids (list[dict[str, Any]] | None): Return only transformations in the specified data sets with these ids, e.g. [{"id": 1}, {"externalId": "foo"}].
         tags (TagsFilter | None): Return only the resource matching the specified tags constraints. It only supports ContainsAny as of now.
+        data_domain_external_ids (list[str] | None): Return only transformations belonging to one of the specified data domains, e.g. ["my-domain"].
     """
 
     def __init__(
@@ -698,6 +768,7 @@ class TransformationFilter(CogniteFilter):
         last_updated_time: dict[str, Any] | TimestampRange | None = None,
         data_set_ids: list[dict[str, Any]] | None = None,
         tags: TagsFilter | None = None,
+        data_domain_external_ids: list[str] | None = None,
     ) -> None:
         self.include_public = include_public
         self.name_regex = name_regex
@@ -710,6 +781,7 @@ class TransformationFilter(CogniteFilter):
         self.last_updated_time = last_updated_time
         self.data_set_ids = data_set_ids
         self.tags = tags
+        self.data_domain_external_ids = data_domain_external_ids
 
     def dump(self, camel_case: bool = True) -> dict[str, Any]:
         obj = super().dump(camel_case=camel_case)

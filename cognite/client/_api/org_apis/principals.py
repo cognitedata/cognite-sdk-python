@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import overload
+from typing import TYPE_CHECKING, overload
 
 from cognite.client._constants import DEFAULT_LIMIT_READ
 from cognite.client._org_client import OrgAPIClient
@@ -10,9 +10,18 @@ from cognite.client.utils._auxiliary import append_url_path
 from cognite.client.utils._identifier import PrincipalIdentifierSequence
 from cognite.client.utils.useful_types import SequenceNotStr
 
+if TYPE_CHECKING:
+    from cognite.client import AsyncCogniteClient
+    from cognite.client.config import ClientConfig
+
 
 class PrincipalsAPI(OrgAPIClient):
     _RESOURCE_PATH = "/principals"
+
+    def __init__(self, config: ClientConfig, api_version: str | None, cognite_client: AsyncCogniteClient) -> None:
+        super().__init__(config, api_version, cognite_client)
+        self._LIST_LIMIT = 100
+        self._RETRIEVE_LIMIT = 100
 
     async def me(self) -> Principal:
         """`Get the current caller's information <https://api-docs.cognite.com/20230101/tag/Principals/operation/getMe>`_.
@@ -28,10 +37,11 @@ class PrincipalsAPI(OrgAPIClient):
                 >>> # async_client = AsyncCogniteClient()  # another option
                 >>> res = client.iam.principals.me()
         """
+        await self._get_organization()  # needed to pick the right auth URL
         # the /me endpoint is not using the /orgs/{org} base path, so we have to construct the URL manually
         path = f"/api/{self._api_version}{self._RESOURCE_PATH}/me"
-        full_url = append_url_path(self._AUTH_URL, path)
-        response = await self._cognite_client.get(url=full_url)
+        full_url = append_url_path(self._auth_url, path)
+        response = await self._get(full_url, semaphore=self._get_semaphore("read"))
         return Principal._load(response.json())
 
     @overload
@@ -103,6 +113,7 @@ class PrincipalsAPI(OrgAPIClient):
                 >>> res = client.iam.principals.retrieve(external_id="my_external_id")
         """
         identifier = PrincipalIdentifierSequence.load(ids=id, external_ids=external_id)
+        await self._get_organization()
         return await self._retrieve_multiple(
             list_cls=PrincipalList,
             resource_cls=Principal,  # type: ignore[type-abstract]
@@ -134,6 +145,7 @@ class PrincipalsAPI(OrgAPIClient):
             case Sequence():
                 other_params = {"types": [t.upper() for t in types]}
 
+        await self._get_organization()
         return await self._list(
             method="GET",
             list_cls=PrincipalList,
