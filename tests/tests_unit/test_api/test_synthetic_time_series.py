@@ -175,6 +175,33 @@ class TestSyntheticQuery:
             symbols("a") - symbols("a-dash"), {"a": "y", "a-dash": "x"}
         )
 
+    @pytest.mark.dsl
+    @pytest.mark.parametrize(
+        "expression, expected",
+        (
+            ("10*x", "(10*x)"),
+            ("x + 100", "(100+x)"),
+            ("x - 20", "(-20+x)"),
+            ("x / 1000", "(1/1000*x)"),
+            ("x**20", "pow(x,20)"),
+            ("x + 1/10", "(1/10+x)"),
+            ("1.0e-10*x", "(1.00000000000000e-10*x)"),
+            ("x1 - x10", "(x1+(-1*x10))"),
+            # Padding after the decimal point is still removed:
+            ("2.5*x", "(2.5*x)"),
+            ("10.0*x", "(10.*x)"),
+        ),
+    )
+    def test_expression_builder_keeps_significant_trailing_zeros(
+        self, expression: str, expected: str, async_client: AsyncCogniteClient
+    ) -> None:
+        from sympy import sympify
+
+        _, short_expression = async_client.time_series.data.synthetic._build_expression(
+            sympify(expression), {"x": "a", "x1": "b", "x10": "c"}
+        )
+        assert short_expression == expected
+
 
 @pytest.mark.dsl
 class TestSyntheticDatapointsToPandas:
