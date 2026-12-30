@@ -22,6 +22,24 @@ _RUN_RESPONSE = {
 }
 
 
+class TestWorkflowExecutionCancel:
+    def test_reason_can_be_omitted(
+        self,
+        cognite_client: CogniteClient,
+        async_client: AsyncCogniteClient,
+        httpx2_mock: HTTPXMock,
+    ) -> None:
+        httpx2_mock.add_response(
+            method="POST",
+            url=get_url(async_client.workflows.executions) + "/workflows/executions/foo/cancel",
+            json=_RUN_RESPONSE | {"status": "terminated"},
+        )
+
+        cognite_client.workflows.executions.cancel(id="foo")
+
+        assert jsgz_load(httpx2_mock.get_requests()[0].content) == {}
+
+
 class TestWorkflowExecutionRun:
     @pytest.mark.parametrize("force_rerun", [True, False, None])
     def test_force_rerun_is_sent_only_when_true(
