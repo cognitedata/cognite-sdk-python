@@ -12,7 +12,10 @@ from typing import TYPE_CHECKING, overload
 from cognite.client import AsyncCogniteClient
 from cognite.client._sync_api_client import SyncAPIClient
 from cognite.client.data_classes.ai import (
+    ForecastInput,
     ForecastInputTimeSeries,
+    ForecastOutput,
+    ForecastOutputList,
     ForecastResult,
     ForecastResultList,
     ImputeResult,
@@ -36,9 +39,26 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
     @overload
     def forecast(self, time_series: Sequence[ForecastInputTimeSeries]) -> ForecastResultList: ...
 
+    @overload
+    def forecast(self, *, cohorts: ForecastInput) -> ForecastOutput: ...
+
+    @overload
+    def forecast(self, *, cohorts: Sequence[ForecastInput]) -> ForecastOutputList: ...
+
+    @overload
     def forecast(
-        self, time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries]
-    ) -> ForecastResult | ForecastResultList:
+        self,
+        time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | None = None,
+        *,
+        cohorts: ForecastInput | Sequence[ForecastInput] | None = None,
+    ) -> ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList: ...
+
+    def forecast(
+        self,
+        time_series: ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | None = None,
+        *,
+        cohorts: ForecastInput | Sequence[ForecastInput] | None = None,
+    ) -> ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList:
         """
         Forecast the next 512 points of each time series from its history.
 
@@ -48,22 +68,37 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
         model can use the relationships between them. A time series without an underlying pattern, such as random
         noise, a flat line, or a setpoint changed by an operator, will not give a useful forecast.
 
+        The time series are given in one of two shapes, with one of two arguments. As datapoints, with `time_series`.
+        Or as cohorts, with `cohorts`: series on a shared time grid, where a series is a target to forecast or a
+        covariate that informs the forecast, with values known into the future, such as a planned setpoint.
+
         Note:
-            This endpoint is in beta, and is called with the beta ``cdf-version`` header.
+            This endpoint is in beta, and is called with the beta ``cdf-version`` header. The cohort shape,
+            `ForecastInput`, is in alpha: it is called with the alpha ``cdf-version`` header, and is only enabled on
+            some development and staging clusters.
 
         Args:
-            time_series (ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries]): The time series to forecast.
-                Each needs a unique label and between 2 and 8192 evenly spaced datapoints, at least one of which has a
-                value and is not marked missing. Time series in a cohort must have identical timestamps.
+            time_series (ForecastInputTimeSeries | Sequence[ForecastInputTimeSeries] | None): The time series to
+                forecast, as datapoints. Each needs a unique label and between 2 and 8192 evenly spaced datapoints, at
+                least one of which has a value and is not marked missing. Time series in a cohort must have identical
+                timestamps.
+            cohorts (ForecastInput | Sequence[ForecastInput] | None): The cohorts to forecast. Each series needs a
+                label that is unique within its cohort. Give either this or `time_series`.
 
         Returns:
-            ForecastResult | ForecastResultList: The result for a single time series, or one result per time series, in
-                input order. Use the 0.5 quantile, the median, as a single predicted value.
+            ForecastResult | ForecastResultList | ForecastOutput | ForecastOutputList: For `time_series`, the result
+                for a single time series, or one result per time series, in input order. For `cohorts`, the forecast of
+                a single cohort, or one per cohort, in input order, each with the forecasts of its targets. Use the 0.5
+                quantile, the median, as a single predicted value.
 
         Raises:
-            ValueError: If a label is repeated, a cohort has more than 32 time series, or a time series or cohort is
-                over 5 MiB on its own. These are the API's limits for one request, and a cohort is always sent in one
-                request.
+            TypeError: If both or neither of `time_series` and `cohorts` are given, or a ForecastInput is given as
+                `time_series`.
+            ValueError: If a label is repeated (within the call for `time_series`, within a cohort for `cohorts`), a
+                cohort has more than 32 time series, or a time series or cohort is over 5 MiB on its own. These are the
+                API's limits for one request, and a cohort is always sent in one request.
+            CogniteAPIError: If a request fails. Its `failed`, `successful` and `skipped` hold labels for
+                `time_series`, and the ForecastInput objects themselves for `cohorts`, since a cohort may have no name.
 
         Examples:
 
@@ -103,8 +138,26 @@ class SyncAITimeSeriesAPI(SyncAPIClient):
                 ...         ),
                 ...     ]
                 ... )
+
+            Forecast a pressure from its history and a setpoint that is known 60 minutes ahead, as a cohort. The
+            forecast starts after the pressure's last value, and uses the setpoint's values after it:
+
+                >>> from cognite.client.data_classes.ai import ForecastInput, ForecastInputSeries
+                >>> res = client.ai.time_series.forecast(
+                ...     cohorts=ForecastInput(
+                ...         start=1790812800000,
+                ...         interval=60_000,
+                ...         series=[
+                ...             ForecastInputSeries("23-PT-1101", [42.1, 42.4, 42.9] * 100),
+                ...             ForecastInputSeries(
+                ...                 "23-PIC-1101-SP", [42.0] * 300 + [45.0] * 60, role="covariate"
+                ...             ),
+                ...         ],
+                ...     )
+                ... )
+                >>> median = res.to_pandas()["23-PT-1101"]
         """
-        return run_sync(self.__async_client.ai.time_series.forecast(time_series=time_series))
+        return run_sync(self.__async_client.ai.time_series.forecast(time_series=time_series, cohorts=cohorts))
 
     @overload
     def impute(self, time_series: ForecastInputTimeSeries) -> ImputeResult: ...
