@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import math
 from datetime import UTC, datetime
 from typing import Any
 
 import pytest
 
 from cognite.client.data_classes.ai import (
+    ForecastInput,
     ForecastInputDatapoint,
+    ForecastInputSeries,
     ForecastInputTimeSeries,
     ForecastMetadata,
+    ForecastOutputList,
     ForecastResultList,
     ImputeResultList,
     QuantileDatapoint,
@@ -32,6 +36,173 @@ FORECAST_RESPONSE = {
     ],
     "metadata": {"quantileLevels": [0.05, 0.5, 0.95], "cohorts": ["compression-train-a"]},
 }
+
+
+COHORT_FORECAST_RESPONSE: dict[str, Any] = {
+    "items": [
+        {
+            "cohort": "compression-train-a",
+            "start": 180_000,
+            "end": 300_000,
+            "interval": 60_000,
+            "series": [
+                {
+                    "label": "23-PT-1101",
+                    "quantiles": {"0.05": [41.0, 41.5], "0.50": [42.0, 42.5], "0.95": [43.0, 43.5]},
+                },
+                {
+                    "label": "23-PT-1201",
+                    "quantiles": {"0.05": [38.0, 38.5], "0.50": [39.0, 39.5], "0.95": [40.0, 40.5]},
+                },
+            ],
+        },
+        {
+            "start": 240_000,
+            "end": 360_000,
+            "interval": 60_000,
+            "series": [
+                {"label": "24-TT-3001", "quantiles": {"0.05": [30.0, 30.5], "0.50": [31.0, 31.5], "0.95": [32.0, 32.5]}}
+            ],
+        },
+    ],
+    "quantileLevels": [0.05, 0.5, 0.95],
+}
+
+
+class TestForecastInput:
+    def test_dump_converts_the_start_and_nan_and_omits_an_unset_cohort(self) -> None:
+        cohort = ForecastInput(
+            start=datetime(2026, 10, 1, tzinfo=UTC),
+            interval=60_000,
+            series=[
+                ForecastInputSeries("23-PT-1101", [42.1, math.nan, None]),
+                ForecastInputSeries("23-FIC-1100", [0.0, 1.0, 1.0, 1.0], role="covariate"),
+            ],
+        )
+        assert cohort.dump() == {
+            "start": 1790812800000,
+            "interval": 60_000,
+            "series": [
+                {"label": "23-PT-1101", "role": "target", "values": [42.1, None, None]},
+                {"label": "23-FIC-1100", "role": "covariate", "values": [0.0, 1.0, 1.0, 1.0]},
+            ],
+        }
+
+    def test_dump_includes_a_set_cohort(self) -> None:
+        cohort = ForecastInput(0, 60_000, [ForecastInputSeries("a", [1.0, 2.0])], cohort="compression-train-a")
+        assert cohort.dump()["cohort"] == "compression-train-a"
+
+
+class TestForecastOutputList:
+    def test_load_raw_api_response_merges_the_responses_of_several_requests(self) -> None:
+        first, second = COHORT_FORECAST_RESPONSE["items"]
+        res = ForecastOutputList._load_raw_api_response(
+            [
+                {"items": [first], "quantileLevels": [0.05, 0.5, 0.95]},
+                {"items": [second], "quantileLevels": [0.05, 0.5, 0.95]},
+            ]
+        )
+
+        assert [r.cohort for r in res] == ["compression-train-a", None]
+        assert res.quantile_levels == [0.05, 0.5, 0.95]
+        assert res[0].timestamps == [180_000, 240_000]
+        assert [s.label for s in res[0].series] == ["23-PT-1101", "23-PT-1201"]
+        assert res[0].series[0].quantiles == {0.05: [41.0, 41.5], 0.5: [42.0, 42.5], 0.95: [43.0, 43.5]}
+
+    def test_dump_raw_returns_the_items_and_quantile_levels_like_the_api(self) -> None:
+        res = ForecastOutputList._load_raw_api_response([COHORT_FORECAST_RESPONSE])
+
+        raw = res.dump_raw()
+
+        assert raw["quantileLevels"] == [0.05, 0.5, 0.95]
+        assert ForecastOutputList._load_raw_api_response([raw]).dump_raw() == raw
+        assert res.dump_raw(camel_case=False)["quantile_levels"] == [0.05, 0.5, 0.95]
+
+    def test_get_returns_the_forecast_of_a_named_cohort(self) -> None:
+        res = ForecastOutputList._load_raw_api_response([COHORT_FORECAST_RESPONSE])
+
+        found = res.get("compression-train-a")
+
+        assert found is not None and found.cohort == "compression-train-a"
+        assert res.get("missing") is None
+
+    def test_list_built_from_forecasts_alone_has_no_quantile_levels(self) -> None:
+        res = ForecastOutputList._load_raw_api_response([COHORT_FORECAST_RESPONSE])
+
+        assert res[:1].quantile_levels == []
+        assert ForecastOutputList.load(res.dump()).quantile_levels == []
+
+    @pytest.mark.dsl
+    def test_to_pandas_has_the_median_per_target_aligned_on_timestamps(self) -> None:
+        pd = local_import("pandas")
+        df = ForecastOutputList._load_raw_api_response([COHORT_FORECAST_RESPONSE]).to_pandas()
+
+        assert isinstance(df.index, pd.DatetimeIndex)
+        assert str(df.index.tz) == "UTC"
+        assert df.index.as_unit("ms").asi8.tolist() == [180_000, 240_000, 300_000]
+        assert list(df.columns) == [
+            ("compression-train-a", "23-PT-1101"),
+            ("compression-train-a", "23-PT-1201"),
+            (1, "24-TT-3001"),  # an unnamed cohort is keyed by its position
+        ]
+        assert df[("compression-train-a", "23-PT-1101")].tolist()[:2] == [42.0, 42.5]
+        assert pd.isna(df[("compression-train-a", "23-PT-1101")].iloc[2])  # the first cohort ends before the second
+        assert pd.isna(df[(1, "24-TT-3001")].iloc[0])  # and starts before it
+
+    @pytest.mark.dsl
+    def test_to_pandas_keeps_a_label_repeated_in_two_cohorts_apart(self) -> None:
+        first, second = COHORT_FORECAST_RESPONSE["items"]
+        res = ForecastOutputList._load_raw_api_response(
+            [{"items": [first, {**second, "cohort": "b", "series": first["series"][:1]}], "quantileLevels": [0.5]}]
+        )
+
+        df = res.to_pandas()
+
+        assert list(df.columns) == [
+            ("compression-train-a", "23-PT-1101"),
+            ("compression-train-a", "23-PT-1201"),
+            ("b", "23-PT-1101"),
+        ]
+        assert df[("b", "23-PT-1101")].dropna().tolist() == [42.0, 42.5]
+
+    @pytest.mark.dsl
+    def test_to_pandas_keeps_every_cohort_when_names_repeat(self) -> None:
+        first, second = COHORT_FORECAST_RESPONSE["items"]
+        res = ForecastOutputList._load_raw_api_response(
+            [{"items": [first, {**second, "cohort": first["cohort"]}], "quantileLevels": [0.5]}]
+        )
+
+        df = res.to_pandas()
+
+        assert list(df.columns) == [
+            ("compression-train-a", "23-PT-1101"),
+            ("compression-train-a", "23-PT-1201"),
+            ("compression-train-a", "24-TT-3001"),
+        ]
+
+    @pytest.mark.dsl
+    def test_to_pandas_with_all_quantiles_has_label_and_level_columns(self) -> None:
+        res = ForecastOutputList._load_raw_api_response([COHORT_FORECAST_RESPONSE])
+
+        df = res.to_pandas(include_all_quantiles=True)
+        single = res[0].to_pandas(include_all_quantiles=True)
+
+        levels = [0.05, 0.5, 0.95]
+        targets = [("compression-train-a", "23-PT-1101"), ("compression-train-a", "23-PT-1201"), (1, "24-TT-3001")]
+        assert list(df.columns) == [(cohort, label, q) for cohort, label in targets for q in levels]
+        assert list(single.columns) == [(label, q) for label in ["23-PT-1101", "23-PT-1201"] for q in levels]
+        assert single[("23-PT-1201", 0.95)].tolist() == [40.0, 40.5]
+
+    @pytest.mark.dsl
+    def test_notebook_view_shows_the_median_only(self) -> None:
+        res = ForecastOutputList._load_raw_api_response([COHORT_FORECAST_RESPONSE])
+        for html in (res._repr_html_(), res[0]._repr_html_()):
+            assert "23-PT-1101" in html
+            assert "0.05" not in html and "0.95" not in html
+
+    @pytest.mark.dsl
+    def test_to_pandas_on_empty_list_returns_empty_frame(self) -> None:
+        assert ForecastOutputList([]).to_pandas().empty
 
 
 class TestForecastInputTimeSeries:
