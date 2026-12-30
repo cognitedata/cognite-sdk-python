@@ -213,7 +213,7 @@ class WorkflowExecutionAPI(APIClient):
             limit=limit,
         )
 
-    async def cancel(self, id: str, reason: str | None) -> WorkflowExecution:
+    async def cancel(self, id: str, reason: str | None = None) -> WorkflowExecution:
         """`Cancel a workflow execution <https://api-docs.cognite.com/20230101/tag/Workflow-executions/operation/WorkflowExecutionCancellation>`_.
 
         Note:
