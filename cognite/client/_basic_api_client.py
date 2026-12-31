@@ -61,7 +61,9 @@ class FailedRequestHandler:
             await response.aread()
         try:
             error = response.json()["error"]
-        except (_json.JSONDecodeError, KeyError):
+        except (ValueError, KeyError, TypeError):
+            # ValueError: covers JSON decode errors from both stdlib json and simplejson (if installed), as the error
+            # body might not be JSON at all (e.g. HTML from a proxy). TypeError: valid JSON, but not an object.
             message = response.text
         else:
             match error:
@@ -69,7 +71,7 @@ class FailedRequestHandler:
                     message = error
                 case dict():
                     error.pop("code", None)  # some APIs also return status code here
-                    message = error.pop("message")
+                    message = error.pop("message", response.text)
                     missing = error.pop("missing", None) or None  # no empty lists wanted
                     duplicated = error.pop("duplicated", None) or None
                 case _:
