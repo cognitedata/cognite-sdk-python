@@ -9,6 +9,7 @@ from pytest_httpx2 import HTTPXMock
 from cognite.client import AsyncCogniteClient, CogniteClient
 from cognite.client.data_classes.data_modeling.streams import (
     Stream,
+    StreamLifecycleWriteSettings,
     StreamList,
     StreamTemplate,
     StreamTemplateInfoList,
@@ -94,10 +95,28 @@ class TestStreamsAPI:
                         },
                         "lifecycle": {
                             "retainedAfterSoftDelete": {"type": "fixed", "name": "Soft delete", "value": "PT168H"},
-                            "dataDeletedAfter": {"type": "fixed", "name": "Data retention", "value": "infinity"},
+                            "dataDeletedAfter": {"type": "fixed", "name": "Data retention", "value": "PT168H"},
                         },
                     },
-                }
+                },
+                {
+                    "name": "BasicArchive",
+                    "type": "Immutable",
+                    "maxStreams": {"provisioned": 1},
+                    "settings": {
+                        "limits": {},
+                        "lifecycle": {
+                            "dataDeletedAfter": {
+                                "type": "configurable",
+                                "name": "Data retention",
+                                "value": "infinity",
+                                "min": "PT8760H",
+                                "max": "infinity",
+                                "default": "infinity",
+                            },
+                        },
+                    },
+                },
             ]
         }
         httpx2_mock.add_response(
@@ -109,6 +128,12 @@ class TestStreamsAPI:
         assert out[0].max_streams == 2
         assert out[0].settings.limits["maxRecordsTotal"].value == 1000
         assert out[0].settings.lifecycle["retainedAfterSoftDelete"].value == "PT168H"
+        fixed = out[0].settings.lifecycle["dataDeletedAfter"]
+        assert (fixed.type, fixed.value) == ("fixed", "PT168H")
+        assert (fixed.min, fixed.max, fixed.default) == (None, None, None)
+        configurable = out[1].settings.lifecycle["dataDeletedAfter"]
+        assert (configurable.type, configurable.value) == ("configurable", "infinity")
+        assert (configurable.min, configurable.max, configurable.default) == ("PT8760H", "infinity", "infinity")
         assert out.dump() == response["items"]
         (request,) = httpx2_mock.get_requests()
         assert request.headers["cdf-version"] == "20230101"
@@ -174,6 +199,37 @@ class TestStreamsAPI:
         assert requests[0].headers["cdf-version"] == "20230101"
         assert jsgz_load(requests[0].content) == {
             "items": [{"externalId": "st1", "settings": {"template": {"name": "ImmutableTestStream"}}}]
+        }
+
+    def test_create_posts_lifecycle_settings(
+        self,
+        cognite_client: CogniteClient,
+        httpx2_mock: HTTPXMock,
+        streams_base_url: str,
+        stream_list_response: dict,
+    ) -> None:
+        httpx2_mock.add_response(
+            method="POST", url=re.compile(re.escape(streams_base_url) + r"$"), json=stream_list_response
+        )
+        w = StreamWrite(
+            "st1",
+            StreamWriteSettings(
+                StreamTemplate("BasicArchive"),
+                lifecycle=StreamLifecycleWriteSettings(data_deleted_after="P730D"),
+            ),
+        )
+        cognite_client.data_modeling.streams.create(w)
+        (request,) = httpx2_mock.get_requests()
+        assert jsgz_load(request.content) == {
+            "items": [
+                {
+                    "externalId": "st1",
+                    "settings": {
+                        "template": {"name": "BasicArchive"},
+                        "lifecycle": {"dataDeletedAfter": "P730D"},
+                    },
+                }
+            ]
         }
 
     def test_create_chunks_multiple_items(
