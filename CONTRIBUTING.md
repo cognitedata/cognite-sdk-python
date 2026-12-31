@@ -190,8 +190,10 @@ See https://semver.org/
 
 ### Automated release process
 We automate the release process using [release-please](https://github.com/googleapis/release-please).
+It is run by a GitHub App (a bot) that reacts to pushes to `master`, rather than by a GitHub Actions workflow in this repository.
+The release configuration still lives here, in `release-please-config.json` and `.release-please-manifest.json`, and the bot reads it from the repository.
 
-With this, all PRs must use the Conventional Commit spec for the title. If a fix/feat/perf commit is merged to master, release-please creates a PR to bump versions and update the changelog accordingly.
+With this, all PRs must use the Conventional Commit spec for the title. If a fix/feat/perf commit is merged to master, the bot creates a PR to bump versions and update the changelog accordingly.
 
 The following commit types will cause a release-please PR to be created:
 ```
