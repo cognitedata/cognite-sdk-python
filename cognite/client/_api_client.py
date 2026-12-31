@@ -5,7 +5,7 @@ import itertools
 import logging
 import warnings
 from collections import UserList
-from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Callable, Iterator, Mapping, Sequence
 from typing import (
     Any,
     ClassVar,
@@ -887,6 +887,7 @@ class APIClient(BasicAsyncAPIClient):
         mode: Literal["replace_ignore_null", "patch", "replace"] = "replace_ignore_null",
         api_subversion: str | None = None,
         cdf_item_by_id: Mapping[Any, T_CogniteResource] | None = None,
+        identifier_unwrap_fn: Callable[[Any], Any] = IdentifierSequenceCore.unwrap_identifier,
     ) -> T_CogniteResource: ...
 
     @overload
@@ -902,6 +903,7 @@ class APIClient(BasicAsyncAPIClient):
         mode: Literal["replace_ignore_null", "patch", "replace"] = "replace_ignore_null",
         api_subversion: str | None = None,
         cdf_item_by_id: Mapping[Any, T_CogniteResource] | None = None,
+        identifier_unwrap_fn: Callable[[Any], Any] = IdentifierSequenceCore.unwrap_identifier,
     ) -> T_CogniteResourceList: ...
 
     async def _update_multiple(
@@ -919,6 +921,7 @@ class APIClient(BasicAsyncAPIClient):
         mode: Literal["replace_ignore_null", "patch", "replace"] = "replace_ignore_null",
         api_subversion: str | None = None,
         cdf_item_by_id: Mapping[Any, T_CogniteResource] | None = None,
+        identifier_unwrap_fn: Callable[[Any], Any] = IdentifierSequenceCore.unwrap_identifier,
     ) -> T_CogniteResourceList | T_CogniteResource:
         resource_path = resource_path or self._RESOURCE_PATH
         patch_objects = []
@@ -959,7 +962,7 @@ class APIClient(BasicAsyncAPIClient):
         tasks_summary = await execute_async_tasks(tasks)
         tasks_summary.raise_compound_exception_if_failed_tasks(
             task_unwrap_fn=unpack_items_in_payload,
-            task_list_element_unwrap_fn=IdentifierSequenceCore.unwrap_identifier,
+            task_list_element_unwrap_fn=identifier_unwrap_fn,
         )
         updated_items = tasks_summary.joined_results(unpack_items)
 

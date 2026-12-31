@@ -244,6 +244,20 @@ class Tablename:
         return self.__value
 
 
+class DataProductVersionIdentifier:
+    def __init__(self, value: str) -> None:
+        self.__value = value
+
+    def name(self, camel_case: bool = False) -> str:
+        return "version"
+
+    def as_dict(self, camel_case: bool = True) -> dict[str, str]:
+        return {self.name(camel_case): self.__value}
+
+    def as_primitive(self) -> str:
+        return self.__value
+
+
 class LimitId:
     def __init__(self, value: str) -> None:
         if not isinstance(value, str):
@@ -567,6 +581,28 @@ class TablenameSequence(IdentifierSequenceCore[Tablename]):
             if "tablename" in identifier:
                 return identifier["tablename"]
             raise ValueError(f"{identifier} does not contain 'tablename'.")
+        raise TypeError(f"identifier must be of type str or dict. Found {type(identifier)}")
+
+
+class DataProductVersionIdentifierSequence(IdentifierSequenceCore[DataProductVersionIdentifier]):
+    @classmethod
+    def load(cls, versions: str | SequenceNotStr[str]) -> DataProductVersionIdentifierSequence:
+        if isinstance(versions, str):
+            return cls([DataProductVersionIdentifier(versions)], is_singleton=True)
+
+        elif isinstance(versions, Sequence):
+            return cls([DataProductVersionIdentifier(version) for version in versions], is_singleton=False)
+
+        raise TypeError(f"versions must be of type str or SequenceNotStr[str]. Found {type(versions)}")
+
+    @staticmethod
+    def unwrap_identifier(identifier: str | int | dict) -> str | int | InstanceId:
+        if isinstance(identifier, str):
+            return identifier
+        elif isinstance(identifier, dict):
+            if "version" in identifier:
+                return identifier["version"]
+            raise ValueError(f"{identifier} does not contain 'version'.")
         raise TypeError(f"identifier must be of type str or dict. Found {type(identifier)}")
 
 

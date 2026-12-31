@@ -12,6 +12,15 @@ Data Products
 
    AsyncCogniteClient.data_products
 
+Versions
+--------
+.. autosummary::
+   :methods:
+   :toctree: generated/
+   :template: custom-automethods-template.rst
+
+   AsyncCogniteClient.data_products.versions
+
 Data classes
 ^^^^^^^^^^^^
 .. automodule:: cognite.client.data_classes.data_products

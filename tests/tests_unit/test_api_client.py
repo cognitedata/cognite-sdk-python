@@ -1858,6 +1858,9 @@ class TestRetryableEndpoints:
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts", False),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/byids", True),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/delete", False),
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/my-dp/versions", False),
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/my-dp/versions/delete", False),
+                ("POST", "https://api.cognitedata.com/api/v1/projects/bla/dataproducts/my-dp/versions/update", True),
                 # Integrations
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/integrations", False),
                 ("POST", "https://api.cognitedata.com/api/v1/projects/bla/integrations/byids", True),
