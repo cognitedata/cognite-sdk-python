@@ -181,7 +181,7 @@ class SyncWorkflowExecutionAPI(SyncAPIClient):
             )
         )
 
-    def cancel(self, id: str, reason: str | None) -> WorkflowExecution:
+    def cancel(self, id: str, reason: str | None = None) -> WorkflowExecution:
         """
         `Cancel a workflow execution <https://api-docs.cognite.com/20230101/tag/Workflow-executions/operation/WorkflowExecutionCancellation>`_.
 
