@@ -1473,7 +1473,8 @@ class FilesAPI(APIClient):
         stream = self._stream(
             "GET",
             full_url=download_link,
-            full_headers={"accept": "*/*"},
+            headers={"accept": "*/*"},
+            include_cdf_headers=False,
             timeout=self._config.file_transfer_timeout,
             semaphore=self._get_semaphore("download"),
         )
