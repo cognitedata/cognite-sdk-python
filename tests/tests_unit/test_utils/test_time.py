@@ -109,6 +109,8 @@ class TestDatetimeToMs:
             call_time_tzset()
             assert datetime_to_ms(datetime(2018, 1, 31, tzinfo=None)) == expected_ms
             assert timestamp_to_ms(datetime(2018, 1, 31, tzinfo=None)) == expected_ms
+            naive = datetime(2004, 6, 1, microsecond=1000)
+            assert timestamp_to_ms(naive) == timestamp_to_ms(naive.astimezone(UTC))
 
     @pytest.mark.skipif(
         platform.system() != "Windows" or sys.version_info >= (3, 15),
@@ -124,6 +126,34 @@ class TestDatetimeToMs:
             ),
         ):
             datetime_to_ms(datetime(1925, 8, 3))
+
+    @pytest.mark.parametrize("ms", [1086048000001, -1086048000001, 549504000004, 2190499200002])
+    def test_exact_millisecond_round_trip(self, ms: int) -> None:
+        dt = ms_to_datetime(ms)
+        assert timestamp_to_ms(dt) == ms
+        assert timestamp_to_ms(dt.astimezone(timezone(timedelta(hours=4)))) == ms
+
+    @pytest.mark.dsl
+    def test_naive_pandas_timestamp(self) -> None:
+        import pandas as pd
+
+        assert timestamp_to_ms(pd.Timestamp("2004-06-01 00:00:00.001")) == 1086048000001
+
+    @pytest.mark.dsl
+    @pytest.mark.parametrize(
+        "stamp, expected",
+        [("2004-06-01 00:00:00.001+04:00", 1086033600001), ("1969-12-31 23:59:59.999000001Z", 0)],
+    )
+    def test_aware_pandas_timestamp(self, stamp: str, expected: int) -> None:
+        import pandas as pd
+
+        result = timestamp_to_ms(pd.Timestamp(stamp))
+        assert result == expected
+        assert type(result) is int
+
+    @pytest.mark.parametrize("us, expected", [(1501, 1), (-1501, -1), (-999, 0)])
+    def test_truncate_partial_milliseconds(self, us: int, expected: int) -> None:
+        assert datetime_to_ms(datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=us)) == expected
 
     def test_aware_datetime_to_ms(self) -> None:
         utc = UTC
